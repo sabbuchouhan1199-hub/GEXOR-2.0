@@ -11,7 +11,7 @@ Revision 0.3 | 2026-12-02
 | D05 temporary conversation only | Supersedes persistent history; deferred |
 | D06 personal APK | Download, installation and launch confirmed by founder screenshot |
 | P0 cloud build | Verified — run 46909017540 |
-| P1 | App shell implemented. See P1 evidence below. |
+| P1 | Build verified. Founder confirmed the shell running on the target phone and reported checking the available functions. |
 | P2–P5 | Not started |
 | P0 automated product tests | Not run |
 P0 probe is not a completed product. Update evidence after actual workflow and physical install. No keys or personal chats in repository.
@@ -42,7 +42,7 @@ The founder authorized P1 against baseline `b46b44b`. Build identity is `com.gex
 | .github/workflows/android-build.yml | Existing SDK provisioning and build, P1 APK and verified SHA256SUMS |
 | docs/v1-docs/07-IMPLEMENTATION-STATUS.md | Phase evidence and acceptance |
 
-Physical acceptance pending on OPPO A54 / Android 11. Check cold launch and rotation, keyboard and large text, drawer tap/back, exact draft preservation after Send and settings navigation, cancel/confirm discard, all three themes and relaunch persistence. Debug signing can differ between hosted runners. Uninstalling an older build removes its local app data.
+At build delivery, physical acceptance was pending on OPPO A54 / Android 11. Check cold launch and rotation, keyboard and large text, drawer tap/back, exact draft preservation after Send and settings navigation, cancel/confirm discard, all three themes and relaunch persistence. Debug signing can differ between hosted runners. Uninstalling an older build removes its local app data.
 
 ### P1 build and test evidence — 2026-12-02
 
@@ -50,4 +50,10 @@ First P1 attempt: [run 46912727163](https://github.com/sabbuchouhan1199-hub/GEXO
 
 [Download GEXOR-P1-APK](https://github.com/sabbuchouhan1199-hub/GEXOR-2.0/actions/runs/46912727163/artifacts/15624830907). Artifact ID 15624830907, ZIP size 10,500,348 bytes, expiry 2026-12-16. Contains `GEXOR-P1.apk` and `SHA256SUMS`. APK SHA-256: `a6069012ee2837881509e64b5d13741433cc1f285ee5eb5cd2e0714dea1f822f`.
 
-Ready for founder testing. No emulator or P1 physical-device test was performed in this run. Final P1 acceptance remains open.
+Ready for founder testing. No emulator or P1 physical-device test was performed in this run. Device evidence received after delivery is recorded below.
+
+### P1 founder device test — 2026-12-02
+
+The founder reported checking the available P1 functions on the target OPPO A54 and supplied five screenshots. They show the branded Welcome screen, a multiline draft with the keyboard open and closed, Send visible above the keyboard, the open drawer, Appearance with Dark selected, and the integration screen showing Gemini planned, connection unconfigured and no active model. This closes the P1 physical install, launch and shell smoke-test gate on founder evidence.
+
+Splash timing, rotation, discard/cancel, theme persistence after relaunch and TalkBack were not documented individually in this report. Screenshots and draft contents remain in the conversation only.
