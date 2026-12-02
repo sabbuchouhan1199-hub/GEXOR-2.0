@@ -17,3 +17,6 @@ P0 probe is not a completed product. Update evidence after actual workflow and p
 
 ## P0 build attempt 1
 Run 46908135825 (3d9db7c): Java and Gradle setup passed; SDK install failed with `sdkmanager: command not found` (127). Compilation and APK upload skipped. Corrective change: explicitly provision Android SDK using android-actions/setup-android@v3 before package install. Toolchain pins unchanged. Next build and device installation remain unverified.
+
+## P0 build attempt 2
+Run 46908581915 (486c3a7): SDK command-line tools provisioned, but setup-android@v3 failed because its default `packages: tools platform-tools` includes the unavailable legacy `tools` package. Verified the default in the upstream v3 action.yml. Set packages explicitly to `platform-tools`; retain the separate platform/build-tools installation and all language/build pins. Compilation and APK upload remain unverified.
