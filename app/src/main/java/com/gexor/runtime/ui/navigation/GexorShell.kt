@@ -1,0 +1,93 @@
+package com.gexor.runtime.ui.navigation
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.unit.dp
+import com.gexor.runtime.data.preferences.Appearance
+import com.gexor.runtime.ui.components.Brand
+import com.gexor.runtime.ui.screens.*
+import kotlinx.coroutines.launch
+
+private enum class Screen(val title: String) {
+    CHAT("Welcome"), INTEGRATION("AI integration"), APPEARANCE("Appearance")
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun GexorShell(chat: ChatState, appearance: Appearance, select: (Appearance) -> Unit) {
+    var screen by rememberSaveable { mutableStateOf(Screen.CHAT) }
+    val drawer = rememberDrawerState(DrawerValue.Closed)
+    val scope = rememberCoroutineScope()
+    val focus = LocalFocusManager.current
+    fun closeDrawer() { scope.launch { drawer.close() } }
+    fun visit(destination: Screen) {
+        screen = destination
+        closeDrawer()
+    }
+    ModalNavigationDrawer(drawerState = drawer, drawerContent = {
+        ModalDrawerSheet {
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
+                Brand(compact = true)
+                Spacer(Modifier.height(24.dp))
+                NavigationDrawerItem(label = { Text("New chat") }, selected = false, onClick = {
+                    if (chat.draft.isEmpty()) visit(Screen.CHAT)
+                    else { closeDrawer(); chat.requestNewChat() }
+                })
+                NavigationDrawerItem(label = { Text("AI integration") },
+                    selected = screen == Screen.INTEGRATION, onClick = { visit(Screen.INTEGRATION) })
+                Text("Gemini · Not configured\nActive model · None",
+                    Modifier.padding(start = 16.dp, end = 12.dp, bottom = 16.dp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall)
+                HorizontalDivider()
+                NavigationDrawerItem(label = { Text("Appearance") },
+                    selected = screen == Screen.APPEARANCE, onClick = { visit(Screen.APPEARANCE) })
+            }
+        }
+    }) {
+        BackHandler(drawer.isOpen || screen != Screen.CHAT) {
+            if (drawer.isOpen) closeDrawer() else screen = Screen.CHAT
+        }
+        Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
+            Column(Modifier.safeDrawingPadding().imePadding()) {
+                TopAppBar(title = { Text(screen.title) }, windowInsets = WindowInsets(0),
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+                    navigationIcon = {
+                        IconButton(onClick = {
+                            focus.clearFocus()
+                            scope.launch { drawer.open() }
+                        }, modifier = Modifier.semantics { contentDescription = "Open navigation menu" }) {
+                            val ink = LocalContentColor.current
+                            Canvas(Modifier.size(22.dp)) {
+                                for (y in listOf(0.25f, 0.5f, 0.75f)) {
+                                    drawLine(ink, Offset(0f, size.height * y),
+                                        Offset(size.width, size.height * y), 2.dp.toPx())
+                                }
+                            }
+                        }
+                    })
+                if (screen == Screen.CHAT) Welcome(chat, Modifier.fillMaxSize())
+                else Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp)) {
+                    if (screen == Screen.INTEGRATION) Integration()
+                    else AppearanceSettings(appearance, select)
+                }
+            }
+        }
+    }
+    if (chat.confirmDiscard) {
+        AlertDialog(onDismissRequest = chat::keepDraft, title = { Text("Discard this draft?") },
+            text = { Text("Starting a new chat clears the text in your editor.") },
+            confirmButton = { TextButton(onClick = { chat.discard(); screen = Screen.CHAT }) { Text("Discard") } },
+            dismissButton = { TextButton(onClick = chat::keepDraft) { Text("Keep draft") } })
+    }
+}

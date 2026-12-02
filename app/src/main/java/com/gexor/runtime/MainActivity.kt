@@ -2,34 +2,43 @@ package com.gexor.runtime
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.*
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import com.gexor.runtime.data.preferences.*
+import com.gexor.runtime.ui.components.revealWordmark
+import com.gexor.runtime.ui.navigation.GexorShell
+import com.gexor.runtime.ui.screens.ChatState
+import com.gexor.runtime.ui.theme.GexorTheme
 
-// P0 compilation probe only. Product UI starts in P1.
 class MainActivity : ComponentActivity() {
+    private val chat by viewModels<ChatState>()
+
     override fun onCreate(savedInstanceState: Bundle?) {
+        val splash = installSplashScreen()
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) splash.revealWordmark()
+        val preferences = AppearancePreferences(this)
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme(background = Color(0xFF101010), surface = Color(0xFF101010))) {
-                Surface(modifier = Modifier.fillMaxSize()) {
-                    Column(
-                        modifier = Modifier.fillMaxSize().safeDrawingPadding(),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        Text("GEXOR", style = MaterialTheme.typography.headlineLarge)
-                        Text("P0 • Build verification")
-                    }
+            var appearance by remember { mutableStateOf(preferences.read()) }
+            val dark = when (appearance) {
+                Appearance.SYSTEM -> isSystemInDarkTheme()
+                Appearance.LIGHT -> false
+                Appearance.DARK -> true
+            }
+            DisposableEffect(dark) {
+                val bars = if (dark) SystemBarStyle.dark(0) else SystemBarStyle.light(0, 0)
+                enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
+                onDispose { }
+            }
+            GexorTheme(dark) {
+                GexorShell(chat, appearance) {
+                    preferences.write(it)
+                    appearance = it
                 }
             }
         }
