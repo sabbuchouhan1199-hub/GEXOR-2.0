@@ -43,3 +43,11 @@ The founder authorized P1 against baseline `b46b44b`. Build identity is `com.gex
 | docs/v1-docs/07-IMPLEMENTATION-STATUS.md | Phase evidence and acceptance |
 
 Physical acceptance pending on OPPO A54 / Android 11. Check cold launch and rotation, keyboard and large text, drawer tap/back, exact draft preservation after Send and settings navigation, cancel/confirm discard, all three themes and relaunch persistence. Debug signing can differ between hosted runners. Uninstalling an older build removes its local app data.
+
+### P1 build and test evidence — 2026-12-02
+
+First P1 attempt: [run 46912727163](https://github.com/sabbuchouhan1199-hub/GEXOR-2.0/actions/runs/46912727163) completed successfully for [34fe9ad](https://github.com/sabbuchouhan1199-hub/GEXOR-2.0/commit/34fe9ade888ac37847312463622066685cf7c5cd) on ubuntu-24.04. SDK setup, installation, `:app:assembleDebug`, `:app:testDebugUnitTest`, APK checksum verification and artifact upload succeeded. The three JVM tests cover whitespace-only drafts, repeated Send with exact text retention, and cancel/confirm discard. The source manifest and resource XML parsed successfully. Source manifest checks confirmed zero requested permissions, backup disabled and cleartext disabled.
+
+[Download GEXOR-P1-APK](https://github.com/sabbuchouhan1199-hub/GEXOR-2.0/actions/runs/46912727163/artifacts/15624830907). Artifact ID 15624830907, ZIP size 10,500,348 bytes, expiry 2026-12-16. Contains `GEXOR-P1.apk` and `SHA256SUMS`. APK SHA-256: `a6069012ee2837881509e64b5d13741433cc1f285ee5eb5cd2e0714dea1f822f`.
+
+Ready for founder testing. No emulator or P1 physical-device test was performed in this run. Final P1 acceptance remains open.
