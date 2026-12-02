@@ -14,3 +14,6 @@ Revision 0.3 | 2026-12-02
 | P1–P5 | Not started |
 | Tests | Not run |
 P0 probe is not a completed product. Update evidence after actual workflow and physical install. No keys or personal chats in repository.
+
+## P0 build attempt 1
+Run 46908135825 (3d9db7c): Java and Gradle setup passed; SDK install failed with `sdkmanager: command not found` (127). Compilation and APK upload skipped. Corrective change: explicitly provision Android SDK using android-actions/setup-android@v3 before package install. Toolchain pins unchanged. Next build and device installation remain unverified.
