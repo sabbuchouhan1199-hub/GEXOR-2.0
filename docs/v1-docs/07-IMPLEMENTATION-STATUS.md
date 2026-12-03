@@ -77,3 +77,5 @@ The two emulator tests cover synthetic-key save, fresh store instance, randomize
 
 ## P3 offline variant — 2026-12-04
 Founder confirmed P2 device testing and accepted offline development. Live Gemini integration is deferred due to provider eligibility. Version 1.0.0-alpha.4 introduces deterministic local streaming, temporary conversation, Stop, and guarded new chat. Input limited to 4000 characters and context to 19 messages. Existing dummy credential storage is retained; no INTERNET permission or external calls. CI and device acceptance remain pending until evidence is available.
+
+P3 first CI attempt (run 47197188853) failed Kotlin compilation in Welcome.kt: Compose semantics Role conflicted with provider Role. Corrected with explicit aliased provider import. Replacement CI pending.

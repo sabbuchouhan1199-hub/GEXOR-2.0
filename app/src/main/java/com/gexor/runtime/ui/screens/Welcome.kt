@@ -10,7 +10,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
-import com.gexor.runtime.provider.*
+import com.gexor.runtime.provider.Phase
+import com.gexor.runtime.provider.Role as MessageRole
 import com.gexor.runtime.ui.components.Brand
 
 @Composable
@@ -29,7 +30,7 @@ fun Welcome(chat: ChatState, modifier: Modifier = Modifier) {
                 Text("Write your first message", Modifier.align(Alignment.CenterHorizontally))
             }
             for (message in chat.messages) {
-                Text(if (message.role == Role.USER) "You" else "GEXOR · Demo", style = MaterialTheme.typography.labelLarge)
+                Text(if (message.role == MessageRole.USER) "You" else "GEXOR · Demo", style = MaterialTheme.typography.labelLarge)
                 Text(message.text, Modifier.padding(bottom = 16.dp))
             }
             if (stream.text.isNotEmpty()) {
