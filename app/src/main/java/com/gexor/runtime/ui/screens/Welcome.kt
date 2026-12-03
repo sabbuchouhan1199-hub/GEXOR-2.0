@@ -5,50 +5,56 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.gexor.runtime.provider.*
 import com.gexor.runtime.ui.components.Brand
 
 @Composable
 fun Welcome(chat: ChatState, modifier: Modifier = Modifier) {
+    val stream by chat.stream.collectAsState()
+    val busy = stream.phase == Phase.SENDING || stream.phase == Phase.STREAMING
+    val scroll = rememberScrollState()
+    LaunchedEffect(chat.messages.size, stream.text) { scroll.scrollTo(scroll.maxValue) }
     Column(modifier) {
-        Column(
-            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp),
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Brand()
-            Spacer(Modifier.height(16.dp))
-            Text("Write your first message", style = MaterialTheme.typography.titleLarge,
-                textAlign = TextAlign.Center)
-            Spacer(Modifier.height(6.dp))
-            Text("You can compose a draft here. AI integration is coming later.",
-                color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+        Text("Offline demo · No external AI", Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            style = MaterialTheme.typography.labelMedium)
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).padding(16.dp),
+            verticalArrangement = if (chat.messages.isEmpty()) Arrangement.Center else Arrangement.Top) {
+            if (chat.messages.isEmpty()) {
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { Brand() }
+                Text("Write your first message", Modifier.align(Alignment.CenterHorizontally))
+            }
+            for (message in chat.messages) {
+                Text(if (message.role == Role.USER) "You" else "GEXOR · Demo", style = MaterialTheme.typography.labelLarge)
+                Text(message.text, Modifier.padding(bottom = 16.dp))
+            }
+            if (stream.text.isNotEmpty()) {
+                Text("GEXOR · Demo", style = MaterialTheme.typography.labelLarge)
+                Text(stream.text)
+            }
+            val status = when (stream.phase) {
+                Phase.SENDING -> "Preparing demo…"
+                Phase.STREAMING -> "Generating demo…"
+                Phase.CANCELED -> "Stopped"
+                Phase.FAILED -> "Demo failed. You can send another message."
+                else -> ""
+            }
+            if (status.isNotEmpty()) Text(status, Modifier.padding(vertical = 8.dp).semantics { liveRegion = LiveRegionMode.Polite })
         }
-        Surface(color = MaterialTheme.colorScheme.surface) {
-            Column {
-                HorizontalDivider()
-                if (chat.showUnavailable) {
-                    Text("AI integration is unavailable. Your message is still in the editor.",
-                        Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
-                            .semantics { liveRegion = LiveRegionMode.Polite },
-                        style = MaterialTheme.typography.bodyMedium)
-                }
-                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.Bottom,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = chat.draft, onValueChange = chat::edit,
-                        modifier = Modifier.weight(1f).semantics { contentDescription = "Message" },
-                        placeholder = { Text("Message…") }, maxLines = 3,
-                        shape = RoundedCornerShape(16.dp))
-                    Button(onClick = chat::send, enabled = chat.canSend,
-                        modifier = Modifier.heightIn(min = 52.dp),
-                        contentPadding = PaddingValues(horizontal = 16.dp)) { Text("Send") }
-                }
+        HorizontalDivider()
+        Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(value = chat.draft, onValueChange = chat::edit,
+                modifier = Modifier.weight(1f).semantics { contentDescription = "Message" },
+                placeholder = { Text("Message…") }, maxLines = 3,
+                shape = RoundedCornerShape(16.dp))
+            Button(onClick = { if (busy) chat.stop() else chat.send() },
+                enabled = busy || chat.draft.isNotBlank(), modifier = Modifier.heightIn(min = 52.dp)) {
+                Text(if (busy) "Stop" else "Send")
             }
         }
     }

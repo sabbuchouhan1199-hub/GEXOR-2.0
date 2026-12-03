@@ -63,14 +63,14 @@ jobs:
             exit 1
           fi
           mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk dist/GEXOR-P2.apk
+          cp app/build/outputs/apk/debug/app-debug.apk dist/GEXOR-P3-OFFLINE.apk
           cd dist
-          sha256sum GEXOR-P2.apk > SHA256SUMS
+          sha256sum GEXOR-P3-OFFLINE.apk > SHA256SUMS
           sha256sum -c SHA256SUMS
           cat SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
-          name: GEXOR-P2-APK
+          name: GEXOR-P3-OFFLINE-APK
           path: dist/
           if-no-files-found: error
           retention-days: 14

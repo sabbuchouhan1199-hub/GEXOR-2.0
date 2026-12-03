@@ -12,8 +12,9 @@ Revision 0.3 | 2026-12-02
 | D06 personal APK | Download, installation and launch confirmed by founder screenshot |
 | P0 cloud build | Verified — run 46909017540 |
 | P1 | Build verified. Founder confirmed the shell running on the target phone and reported checking the available functions. |
-| P2 | Offline provider foundation and local key setup built and emulator-tested. OPPO A54 acceptance pending. |
-| P3–P5 | Not started |
+| P2 | Offline provider foundation and local key setup built and emulator-tested. OPPO A54 acceptance confirmed by founder on 2026-12-04. |
+| P3 offline variant | Implementation submitted; CI and physical acceptance pending. Live provider deferred. |
+| P4–P5 | Not started |
 | P0 automated product tests | Not run |
 P0 probe is not a completed product. Update evidence after actual workflow and physical install. No keys or personal chats in repository.
 
@@ -73,3 +74,6 @@ AI integration supports masked local key entry, save, replace and confirmed remo
 The two emulator tests cover synthetic-key save, fresh store instance, randomized ciphertext on repeat save, replacement, removal, and rejection of tampered ciphertext. OPPO test pending: in AI integration save a dummy key, relaunch, check the saved/unverified drawer status, replace it, remove it, and relaunch to confirm it stays absent. The emulator results do not establish real provider access or physical-device behavior.
 
 [Download GEXOR-P2-APK](https://github.com/sabbuchouhan1199-hub/GEXOR-2.0/actions/runs/47002636476/artifacts/15670701917). Artifact ID 15670701917, ZIP size 10,523,173 bytes, expiry 2026-12-17. Includes `GEXOR-P2.apk` and `SHA256SUMS`. APK SHA-256: `3a0ce77a26d6538a52374f266273fc8cdcfe1f6264be6de578e22d295e492582`.
+
+## P3 offline variant — 2026-12-04
+Founder confirmed P2 device testing and accepted offline development. Live Gemini integration is deferred due to provider eligibility. Version 1.0.0-alpha.4 introduces deterministic local streaming, temporary conversation, Stop, and guarded new chat. Input limited to 4000 characters and context to 19 messages. Existing dummy credential storage is retained; no INTERNET permission or external calls. CI and device acceptance remain pending until evidence is available.

@@ -1,44 +1,35 @@
 package com.gexor.runtime
 
 import com.gexor.runtime.ui.screens.ChatState
+import com.gexor.runtime.provider.*
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.flow.toList
 import org.junit.Assert.*
 import org.junit.Test
 
 class ChatStateTest {
-    private val chat = ChatState()
-
-    @Test fun whitespaceCannotSendButStillRequiresDiscardConfirmation() {
+    @Test fun whitespaceCannotSendButRequiresConfirmation() {
+        val chat = ChatState()
         chat.edit(" \n ")
         chat.send()
         assertFalse(chat.canSend)
-        assertFalse(chat.showUnavailable)
         chat.requestNewChat()
         assertTrue(chat.confirmDiscard)
     }
-
-    @Test fun repeatedSendPreservesExactDraftAndEditClearsFeedback() {
-        val original = "  Hello\nGEXOR  "
-        chat.edit(original)
-        repeat(2) { chat.send() }
-        assertTrue(chat.showUnavailable)
-        assertEquals(original, chat.draft)
-        chat.edit("changed")
-        assertFalse(chat.showUnavailable)
-    }
-
-    @Test fun newChatOnlyClearsAfterConfirmation() {
-        chat.edit("keep me")
-        chat.send()
+    @Test fun draftBoundAndDiscard() {
+        val chat = ChatState()
+        chat.edit("x".repeat(5000))
+        assertEquals(4000, chat.draft.length)
         chat.requestNewChat()
         chat.keepDraft()
         assertFalse(chat.confirmDiscard)
-        assertEquals("keep me", chat.draft)
-        assertTrue(chat.showUnavailable)
-        chat.requestNewChat()
+        assertEquals(4000, chat.draft.length)
         chat.discard()
         assertEquals("", chat.draft)
-        assertFalse(chat.showUnavailable)
-        chat.requestNewChat()
-        assertFalse(chat.confirmDiscard)
+    }
+    @Test fun offlineProviderEmitsDeltasAndCompletion() = runBlocking {
+        val events = OfflineProvider().stream(ProviderRequest("test", "offline-demo", listOf(Message(Role.USER,"hello")))).toList()
+        assertTrue(events.dropLast(1).all { it is StreamEvent.Delta })
+        assertEquals(StreamEvent.Completed, events.last())
     }
 }

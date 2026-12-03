@@ -40,12 +40,12 @@ fun GexorShell(chat: ChatState, credentials: CredentialSettings, appearance: App
                 Brand(compact = true)
                 Spacer(Modifier.height(24.dp))
                 NavigationDrawerItem(label = { Text("New chat") }, selected = false, onClick = {
-                    if (chat.draft.isEmpty()) visit(Screen.CHAT)
+                    if (!chat.hasContent) visit(Screen.CHAT)
                     else { closeDrawer(); chat.requestNewChat() }
                 })
                 NavigationDrawerItem(label = { Text("AI integration") },
                     selected = screen == Screen.INTEGRATION, onClick = { visit(Screen.INTEGRATION) })
-                Text("Gemini · ${credentials.status.label}\nActive model · None",
+                Text("Gemini · ${credentials.status.label}\nActive provider · Offline demo",
                     Modifier.padding(start = 16.dp, end = 12.dp, bottom = 16.dp),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodySmall)
@@ -85,9 +85,9 @@ fun GexorShell(chat: ChatState, credentials: CredentialSettings, appearance: App
         }
     }
     if (chat.confirmDiscard) {
-        AlertDialog(onDismissRequest = chat::keepDraft, title = { Text("Discard this draft?") },
-            text = { Text("Starting a new chat clears the text in your editor.") },
+        AlertDialog(onDismissRequest = chat::keepDraft, title = { Text("Discard this chat?") },
+            text = { Text("Starting a new chat clears temporary messages and the draft.") },
             confirmButton = { TextButton(onClick = { chat.discard(); screen = Screen.CHAT }) { Text("Discard") } },
-            dismissButton = { TextButton(onClick = chat::keepDraft) { Text("Keep draft") } })
+            dismissButton = { TextButton(onClick = chat::keepDraft) { Text("Keep chat") } })
     }
 }

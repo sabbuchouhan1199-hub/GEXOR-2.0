@@ -51,6 +51,11 @@ class StreamSession(private val scope: CoroutineScope) {
         task.cancel()
     }
 
+    fun reset() {
+        stop()
+        current.value = StreamState()
+    }
+
     private fun finish(phase: Phase) {
         active = null
         current.value = StreamState(phase, current.value.text)

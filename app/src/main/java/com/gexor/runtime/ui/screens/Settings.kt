@@ -26,7 +26,7 @@ fun Integration(settings: CredentialSettings) {
     val entry = remember { TextFieldState() }
     var confirmRemoval by remember { mutableStateOf(false) }
     Text("Gemini", style = MaterialTheme.typography.titleLarge)
-    Text("Use a dummy key to test local setup. This build works offline. Active model: None.")
+    Text("Use a dummy key to test local setup. No external requests are made. Active provider: Offline demo.")
     Spacer(Modifier.height(16.dp))
     Text(settings.status.label)
     Spacer(Modifier.height(12.dp))
