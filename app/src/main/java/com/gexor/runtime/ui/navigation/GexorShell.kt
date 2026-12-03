@@ -24,7 +24,7 @@ private enum class Screen(val title: String) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun GexorShell(chat: ChatState, appearance: Appearance, select: (Appearance) -> Unit) {
+fun GexorShell(chat: ChatState, credentials: CredentialSettings, appearance: Appearance, select: (Appearance) -> Unit) {
     var screen by rememberSaveable { mutableStateOf(Screen.CHAT) }
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
@@ -45,7 +45,7 @@ fun GexorShell(chat: ChatState, appearance: Appearance, select: (Appearance) -> 
                 })
                 NavigationDrawerItem(label = { Text("AI integration") },
                     selected = screen == Screen.INTEGRATION, onClick = { visit(Screen.INTEGRATION) })
-                Text("Gemini · Not configured\nActive model · None",
+                Text("Gemini · ${credentials.status.label}\nActive model · None",
                     Modifier.padding(start = 16.dp, end = 12.dp, bottom = 16.dp),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodySmall)
@@ -78,7 +78,7 @@ fun GexorShell(chat: ChatState, appearance: Appearance, select: (Appearance) -> 
                     })
                 if (screen == Screen.CHAT) Welcome(chat, Modifier.fillMaxSize())
                 else Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp)) {
-                    if (screen == Screen.INTEGRATION) Integration()
+                    if (screen == Screen.INTEGRATION) Integration(credentials)
                     else AppearanceSettings(appearance, select)
                 }
             }

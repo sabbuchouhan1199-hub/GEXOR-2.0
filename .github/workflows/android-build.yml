@@ -31,17 +31,45 @@ jobs:
         run: sdkmanager "platforms;android-36" "build-tools;35.0.0"
       - name: Build debug APK
         run: gradle --no-daemon :app:assembleDebug :app:testDebugUnitTest
+      - name: Report JVM test results
+        run: |
+          python3 - <<'PYTHON'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          results = list(Path("app/build/test-results/testDebugUnitTest").glob("TEST-*.xml"))
+          assert results, "No JVM test reports found"
+          for report in sorted(results):
+              suite = ET.parse(report).getroot()
+              print(suite.get("name"), {k: suite.get(k) for k in ("tests", "failures", "errors", "skipped")})
+          PYTHON
+      - name: Enable emulator acceleration
+        run: |
+          sudo chmod a+rw /dev/kvm
+      - name: Test Android Keystore on Android 11
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          arch: x86_64
+          target: default
+          disable-animations: true
+          script: gradle --no-daemon :app:connectedDebugAndroidTest
       - name: Prepare APK
         run: |
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump permissions "$apk" > "$RUNNER_TEMP/apk-permissions"
+          if grep -Fq "android.permission.INTERNET" "$RUNNER_TEMP/apk-permissions"; then
+            echo "Offline APK contains INTERNET permission"
+            exit 1
+          fi
           mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk dist/GEXOR-P1.apk
+          cp app/build/outputs/apk/debug/app-debug.apk dist/GEXOR-P2.apk
           cd dist
-          sha256sum GEXOR-P1.apk > SHA256SUMS
+          sha256sum GEXOR-P2.apk > SHA256SUMS
           sha256sum -c SHA256SUMS
           cat SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
-          name: GEXOR-P1-APK
+          name: GEXOR-P2-APK
           path: dist/
           if-no-files-found: error
           retention-days: 14

@@ -4,7 +4,16 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.foundation.text.BasicSecureTextField
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.TextObfuscationMode
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.maxLength
+import androidx.compose.foundation.border
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
@@ -12,16 +21,42 @@ import androidx.compose.ui.unit.dp
 import com.gexor.runtime.data.preferences.Appearance
 
 @Composable
-fun Integration() {
-    Text("Preliminary configuration", style = MaterialTheme.typography.titleLarge)
-    Spacer(Modifier.height(8.dp))
-    Text("Gemini is the planned first provider. Setup will be available in a later version.")
-    Spacer(Modifier.height(24.dp))
-    HorizontalDivider()
-    listOf("Planned provider" to "Gemini", "Connection" to "Not configured",
-        "Active model" to "None").forEach { (title, value) ->
-        ListItem(headlineContent = { Text(value) }, overlineContent = { Text(title) })
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+fun Integration(settings: CredentialSettings) {
+    val entry = remember { TextFieldState() }
+    var confirmRemoval by remember { mutableStateOf(false) }
+    Text("Gemini", style = MaterialTheme.typography.titleLarge)
+    Text("Use a dummy key to test local setup. This build works offline. Active model: None.")
+    Spacer(Modifier.height(16.dp))
+    Text(settings.status.label)
+    Spacer(Modifier.height(12.dp))
+    Text("API key", style = MaterialTheme.typography.labelLarge)
+    BasicSecureTextField(state = entry,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
+            .semantics { contentDescription = "Gemini API key" }
+            .border(1.dp, MaterialTheme.colorScheme.outline, MaterialTheme.shapes.small)
+            .padding(12.dp),
+        textObfuscationMode = TextObfuscationMode.Hidden,
+        inputTransformation = InputTransformation.maxLength(4096),
+        textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+        enabled = !settings.busy)
+    Button(enabled = !settings.busy && entry.text.isNotBlank(), onClick = {
+        settings.save(entry.text.toString())
+        entry.edit { replace(0, length, "") }
+    }) { Text(if (settings.status == KeyStatus.SAVED) "Replace key" else "Save key") }
+    if (settings.status == KeyStatus.SAVED || settings.status == KeyStatus.UNKNOWN) {
+        TextButton(enabled = !settings.busy, onClick = { confirmRemoval = true }) { Text("Remove key") }
     }
+    if (settings.error) Text("Couldn’t verify local storage. Remove the stored key or enter a replacement.")
+    if (confirmRemoval) AlertDialog(onDismissRequest = { confirmRemoval = false },
+        title = { Text("Remove the saved key?") },
+        confirmButton = { TextButton(onClick = {
+            confirmRemoval = false
+            entry.edit { replace(0, length, "") }
+            settings.remove()
+        }) { Text("Remove") } },
+        dismissButton = { TextButton(onClick = { confirmRemoval = false }) { Text("Cancel") } })
 }
 
 @Composable

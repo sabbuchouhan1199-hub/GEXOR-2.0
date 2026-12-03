@@ -12,11 +12,14 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import com.gexor.runtime.data.preferences.*
 import com.gexor.runtime.ui.components.revealWordmark
 import com.gexor.runtime.ui.navigation.GexorShell
+import com.gexor.runtime.ui.screens.CredentialSettings
 import com.gexor.runtime.ui.screens.ChatState
 import com.gexor.runtime.ui.theme.GexorTheme
 
 class MainActivity : ComponentActivity() {
     private val chat by viewModels<ChatState>()
+
+    private val credentials by viewModels<CredentialSettings>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val splash = installSplashScreen()
@@ -36,7 +39,7 @@ class MainActivity : ComponentActivity() {
                 onDispose { }
             }
             GexorTheme(dark) {
-                GexorShell(chat, appearance) {
+                GexorShell(chat, credentials, appearance) {
                     preferences.write(it)
                     appearance = it
                 }
