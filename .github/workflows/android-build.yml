@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - 'app/**'
+      - '.github/scripts/test-keystore.sh'
       - '*.gradle.kts'
       - 'gradle.properties'
       - '.github/workflows/android-build.yml'
@@ -30,7 +31,7 @@ jobs:
       - name: Install SDK
         run: sdkmanager "platforms;android-36" "build-tools;35.0.0"
       - name: Build debug APK
-        run: gradle --no-daemon :app:assembleDebug :app:testDebugUnitTest
+        run: gradle --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest :app:testDebugUnitTest
       - name: Report JVM test results
         run: |
           python3 - <<'PYTHON'
@@ -52,7 +53,7 @@ jobs:
           arch: x86_64
           target: default
           disable-animations: true
-          script: gradle --no-daemon :app:connectedDebugAndroidTest
+          script: bash .github/scripts/test-keystore.sh
       - name: Prepare APK
         run: |
           apk=app/build/outputs/apk/debug/app-debug.apk
