@@ -12,7 +12,8 @@ Revision 0.3 | 2026-12-02
 | D06 personal APK | Download, installation and launch confirmed by founder screenshot |
 | P0 cloud build | Verified — run 46909017540 |
 | P1 | Build verified. Founder confirmed the shell running on the target phone and reported checking the available functions. |
-| P2–P5 | Not started |
+| P2 | Offline provider foundation and local key setup built and emulator-tested. OPPO A54 acceptance pending. |
+| P3–P5 | Not started |
 | P0 automated product tests | Not run |
 P0 probe is not a completed product. Update evidence after actual workflow and physical install. No keys or personal chats in repository.
 
@@ -57,3 +58,18 @@ Ready for founder testing. No emulator or P1 physical-device test was performed 
 The founder reported checking the available P1 functions on the target OPPO A54 and supplied five screenshots. They show the branded Welcome screen, a multiline draft with the keyboard open and closed, Send visible above the keyboard, the open drawer, Appearance with Dark selected, and the integration screen showing Gemini planned, connection unconfigured and no active model. This closes the P1 physical install, launch and shell smoke-test gate on founder evidence.
 
 Splash timing, rotation, discard/cancel, theme persistence after relaunch and TalkBack were not documented individually in this report. Screenshots and draft contents remain in the conversation only.
+
+## P2 offline provider foundation — 2026-12-03
+
+Founder authorized P2 after the P1 device check. Version `1.0.0-alpha.3` (3) adds a provider-neutral request/ordered-message/stream contract and single-active-stream session. Deterministic JVM fakes exercise ordering, completion, cancellation, duplicate starts, late events, truncated flows and failures with partial output. Live chat dispatch and model selection belong to P3. The Welcome composer retains its P1 draft behavior.
+
+AI integration supports masked local key entry, save, replace and confirmed removal. The drawer reports local storage status. AES-GCM uses an Android Keystore key, a new provider-generated IV per write and an atomic file in app-private no-backup storage. Reopening the app checks that the stored value decrypts. Storage failures surface as unavailable. Only the typed entry is visible to the editor, always masked; previously saved values are never populated in it.
+
+| Build | Result |
+|---|---|
+| [82bffe9](https://github.com/sabbuchouhan1199-hub/GEXOR-2.0/commit/82bffe9cbe6c42d6aa49807511506c28ec5b6e40) · [47002105464](https://github.com/sabbuchouhan1199-hub/GEXOR-2.0/actions/runs/47002105464) | APKs compiled and six JVM tests passed. Maven Central HTTP 429 blocked Gradle host-side instrumentation dependencies before Keystore tests ran. |
+| [832a770](https://github.com/sabbuchouhan1199-hub/GEXOR-2.0/commit/832a7705c2f2dcdd969c344d450158737ccf7530) · [47002636476](https://github.com/sabbuchouhan1199-hub/GEXOR-2.0/actions/runs/47002636476) | Passed. The workflow installed both APKs on an API 30 x86_64 emulator and ran AndroidJUnitRunner via adb. Six JVM and two Android Keystore tests passed. The packaged debug APK passed the INTERNET-permission exclusion and checksum checks. |
+
+The two emulator tests cover synthetic-key save, fresh store instance, randomized ciphertext on repeat save, replacement, removal, and rejection of tampered ciphertext. OPPO test pending: in AI integration save a dummy key, relaunch, check the saved/unverified drawer status, replace it, remove it, and relaunch to confirm it stays absent. The emulator results do not establish real provider access or physical-device behavior.
+
+[Download GEXOR-P2-APK](https://github.com/sabbuchouhan1199-hub/GEXOR-2.0/actions/runs/47002636476/artifacts/15670701917). Artifact ID 15670701917, ZIP size 10,523,173 bytes, expiry 2026-12-17. Includes `GEXOR-P2.apk` and `SHA256SUMS`. APK SHA-256: `3a0ce77a26d6538a52374f266273fc8cdcfe1f6264be6de578e22d295e492582`.
