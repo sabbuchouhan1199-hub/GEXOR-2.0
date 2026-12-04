@@ -45,3 +45,5 @@ done
 adb shell "grep -F 'build=$code version=' '$dir/no_backup/event-queue/build-$code.log'" >/dev/null
 echo "New runtime events carry installed build $code."
 echo "In-place upgrade preserved pending event files, theme, report configuration and encrypted token."
+
+python3 .github/scripts/test-ui-regression.py

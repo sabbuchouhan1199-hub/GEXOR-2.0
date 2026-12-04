@@ -1,0 +1,71 @@
+"""Exercise the redesigned V1 chat, drawer and settings on the signed offline CI fixture."""
+import os
+import pathlib
+import re
+import runpy
+import time
+import xml.etree.ElementTree as ET
+
+helpers = runpy.run_path(str(pathlib.Path(__file__).with_name("test-live-update.py")))
+shell, tap, package = helpers["shell"], helpers["tap"], helpers["PACKAGE"]
+
+
+def verify_drawer():
+    tap("Open navigation menu", 20, "content-desc")
+    tap("Settings", 20, click=False)
+    size = shell("wm", "size")
+    match = re.findall(r"(?:Physical|Override) size: (\d+)x(\d+)", size)
+    assert match, "Cannot establish emulator display width"
+    width = int(match[-1][0])
+    deadline = time.monotonic() + 20
+    while time.monotonic() < deadline:
+        shell("uiautomator", "dump", "/sdcard/gexor-drawer.xml")
+        root = ET.fromstring(shell("cat", "/sdcard/gexor-drawer.xml"))
+        nodes = [n for n in root.iter("node") if "Navigation drawer" in n.get("content-desc", "")]
+        for node in nodes:
+            left, top, right, bottom = map(int, re.findall(r"\d+", node.get("bounds", "")))
+            if abs((right - left) * 2 - width) <= 2:
+                print(f"Drawer measured {right-left}px of {width}px (50%).")
+                return
+        time.sleep(1)
+    raise AssertionError("Half-width drawer bounds not verified")
+
+
+def verify_redesign():
+    # The signed upgrade test leaves the device offline and uses only synthetic data.
+    shell("am", "force-stop", package)
+    shell("am", "start", "-W", "-n", package + "/.MainActivity")
+    tap("Welcome.", 20, click=False)
+    verify_drawer()
+    tap("Settings", 20)
+    tap("About GEXOR", 20)
+    tap("Version 1.0.2", 20, click=False)
+    tap("Build " + str(100 + int(os.environ["GITHUB_RUN_NUMBER"])), 20, click=False)
+    tap("Back to settings", 20, "content-desc")
+    tap("Appearance", 20)
+    tap("Choose a theme", 20, click=False)
+    tap("Back to settings", 20, "content-desc")
+    tap("Back to chat", 20, "content-desc")
+    tap("Ask anything…", 20)
+    shell("input", "text", "QA-draft")
+    shell("input", "keyevent", "4")
+    tap("Open navigation menu", 20, "content-desc")
+    tap("AI integration", 20)
+    tap("Back to chat", 20, "content-desc")
+    tap("QA-draft", 20, click=False)
+    tap("Send", 20, "content-desc")
+    tap("Retry response", 20, "content-desc", click=False)
+    tap("Copy response", 20, "content-desc", click=False)
+    tap("Retry response", 20, "content-desc")
+    tap("Retry response", 20, "content-desc", click=False)
+    tap("New chat", 20, "content-desc")
+    tap("Keep chat", 20)
+    tap("QA-draft", 20, click=False)
+    tap("New chat", 20, "content-desc")
+    tap("Discard", 20)
+    tap("Welcome.", 20, click=False)
+    print("Redesigned drawer, About, navigation, draft retention, send/retry and new-chat confirmation passed.")
+
+
+if __name__ == "__main__":
+    verify_redesign()
