@@ -1,6 +1,8 @@
 # GEXOR 2.0
 
-Native Android offline AI runtime. See [project documentation](docs/README.md).
+Native Android offline AI runtime. Active V1 foundation and future UI/UX changes.
+See [current documentation](docs/README.md) and [release policy](docs/v1-docs/08-VERSIONING-AND-RELEASE-GATES.md).
+The original platform architecture is retained in [gexor-docs](https://github.com/sabbuchouhan1199-hub/gexor-docs); private reports are separate.
 
 Build with Java 17 and Android SDK 36:
 
@@ -9,4 +11,4 @@ bash .github/scripts/bootstrap-wrapper.sh
 ./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
 ```
 
-GitHub Actions performs signed release validation. Keep the original device signing key backed up securely; do not replace it or commit secrets.
+GitHub Actions performs signed release validation. Do not commit secrets, device reports or signing material. [Security policy](SECURITY.md).

@@ -12,7 +12,9 @@ android {
         targetSdk = 36
         versionCode = providers.gradleProperty("gexorVersionCode").orNull?.toInt() ?: 7
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionName = "1.1.0"
+        versionName = rootProject.file("VERSION").readText().trim().also {
+            require(it.matches(Regex("1\\.(?:[0-9]|10)\\.(?:[0-9]|10)"))) { "Invalid V1 version; major changes require explicit approval" }
+        }
     }
     buildFeatures { compose = true }
     compileOptions {

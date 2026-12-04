@@ -8,3 +8,15 @@ local.properties
 
 # Verified wrapper binary is bootstrapped in CI.
 /gradle/wrapper/gradle-wrapper.jar
+
+# Private material and generated output
+*.p12
+*.pfx
+*.pem
+*.key
+*.apk
+.env.*
+!.env.example
+**/dist/
+__pycache__/
+*.pyc

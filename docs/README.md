@@ -8,6 +8,8 @@ Native Android foundation for the provider-independent GEXOR runtime vision.
 - [05-IMPLEMENTATION-PLAN.md](v1-docs/05-IMPLEMENTATION-PLAN.md)
 - [06-TESTING-AND-ACCEPTANCE.md](v1-docs/06-TESTING-AND-ACCEPTANCE.md)
 - [07-IMPLEMENTATION-STATUS.md](v1-docs/07-IMPLEMENTATION-STATUS.md)
-V1 revision 0.3 records founder decisions of 2026-12-02 and P0 authorization. Requirements supersede revision 0.2 where changed. Future versions get separate folders. Status evidence must not be confused with approval. Never commit credentials or personal chats. P0 authorizes build probe only; product implementation follows its verified gate.
+- [08-VERSIONING-AND-RELEASE-GATES.md](v1-docs/08-VERSIONING-AND-RELEASE-GATES.md)
 
-Current baseline: signed build 116 with offline chat, private diagnostic sync and in-app updates. See the implementation status document for V1.1 reliability changes and separate emulator/device acceptance evidence.
+V1 documents are the active Android requirements. Historical phase/revision statements are retained for traceability; current verified status and the version policy govern ongoing work. All UI/UX changes remain V1 through 1.10.10. No credentials or personal chats in commits.
+
+Verified historical baseline: signed build 122 (display version 1.1.0), offline chat, encrypted credentials, private build-labelled diagnostics and signed updates. Owner-confirmed GitHub token restoration on Build 122. Next sanitized baseline is 1.0.1 with a higher independent build number; validation pending.
