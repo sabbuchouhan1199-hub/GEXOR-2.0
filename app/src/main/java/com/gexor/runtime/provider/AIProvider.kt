@@ -3,7 +3,9 @@ package com.gexor.runtime.provider
 import kotlinx.coroutines.flow.Flow
 
 enum class Role { USER, ASSISTANT }
-class Message(val role: Role, val text: String)
+class Message(val role: Role, val text: String) {
+    val id: String = java.util.UUID.randomUUID().toString()
+}
 class ProviderRequest(val id: String, val model: String, val messages: List<Message>)
 
 sealed interface StreamEvent {

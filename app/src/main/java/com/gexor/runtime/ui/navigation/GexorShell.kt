@@ -3,7 +3,6 @@ package com.gexor.runtime.ui.navigation
 import com.gexor.runtime.Diagnostics
 import com.gexor.runtime.updates.*
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -11,12 +10,11 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 import com.gexor.runtime.data.preferences.Appearance
-import com.gexor.runtime.ui.components.Brand
+import com.gexor.runtime.ui.components.*
 import com.gexor.runtime.ui.screens.*
 import kotlinx.coroutines.launch
 
@@ -39,16 +37,17 @@ fun GexorShell(chat: ChatState, credentials: CredentialSettings, appearance: App
         screen = destination
         closeDrawer()
     }
+    fun newChat() {
+        Diagnostics.event("new_chat")
+        if (!chat.hasContent) visit(Screen.CHAT)
+        else { closeDrawer(); chat.requestNewChat() }
+    }
     ModalNavigationDrawer(drawerState = drawer, drawerContent = {
         ModalDrawerSheet {
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp)) {
                 Brand(compact = true)
                 Spacer(Modifier.height(24.dp))
-                NavigationDrawerItem(label = { Text("New chat") }, selected = false, onClick = {
-                    Diagnostics.event("new_chat")
-                    if (!chat.hasContent) visit(Screen.CHAT)
-                    else { closeDrawer(); chat.requestNewChat() }
-                })
+                NavigationDrawerItem(label = { Text("New chat") }, selected = false, onClick = { newChat() })
                 NavigationDrawerItem(label = { Text("AI integration") },
                     selected = screen == Screen.INTEGRATION, onClick = { visit(Screen.INTEGRATION) })
                 Text("Gemini · ${credentials.status.label}\nActive provider · Offline demo",
@@ -70,21 +69,18 @@ fun GexorShell(chat: ChatState, credentials: CredentialSettings, appearance: App
         }
         Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
             Column(Modifier.safeDrawingPadding().imePadding()) {
-                TopAppBar(title = { Text(screen.title) }, windowInsets = WindowInsets(0),
+                CenterAlignedTopAppBar(title = { if (screen == Screen.CHAT) GexorWordmark() else Text(screen.title) }, windowInsets = WindowInsets(0),
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
                     navigationIcon = {
                         IconButton(onClick = {
                             focus.clearFocus()
                             scope.launch { drawer.open() }
                         }, modifier = Modifier.semantics { contentDescription = "Open navigation menu" }) {
-                            val ink = LocalContentColor.current
-                            Canvas(Modifier.size(22.dp)) {
-                                for (y in listOf(0.25f, 0.5f, 0.75f)) {
-                                    drawLine(ink, Offset(0f, size.height * y),
-                                        Offset(size.width, size.height * y), 2.dp.toPx())
-                                }
-                            }
+                            GexorIcon(GexorGlyph.MENU)
                         }
+                    }, actions = {
+                        if (screen == Screen.CHAT) IconButton(onClick = { newChat() },
+                            modifier = Modifier.semantics { contentDescription = "New chat" }) { GexorIcon(GexorGlyph.NEW_CHAT) }
                     })
                 if (screen != Screen.SETTINGS && updates.available != null) {
                     TextButton(onClick = updates::download, enabled = !updates.checking && !updates.downloading && updates.installFile == null) {

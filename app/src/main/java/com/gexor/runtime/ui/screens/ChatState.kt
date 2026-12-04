@@ -39,6 +39,7 @@ class ChatState(private val provider: AIProvider = OfflineProvider(), dispatcher
         private set
     val busy get() = stream.value.phase in listOf(Phase.SENDING, Phase.STREAMING)
     val canSend get() = draft.isNotBlank() && !busy
+    val canRetry get() = lastPrompt != null && !busy && stream.value.phase in listOf(Phase.COMPLETED, Phase.FAILED, Phase.CANCELED)
     val hasContent get() = draft.isNotEmpty() || messages.isNotEmpty()
 
     private val phaseObserver = scope.launch(start = CoroutineStart.LAZY) {
@@ -62,6 +63,18 @@ class ChatState(private val provider: AIProvider = OfflineProvider(), dispatcher
         lastPrompt = prompt
         draft = ""
         completed = boundedCompletedTurns(completed, prompt.text.length)
+        startPrompt(prompt)
+    }
+
+    /** Replace only the latest response; never append another user turn or reuse partial output. */
+    fun retry() {
+        if (!canRetry) return
+        val prompt = lastPrompt ?: return
+        Diagnostics.event("retry")
+        startPrompt(prompt)
+    }
+
+    private fun startPrompt(prompt: Message) {
         session.start(provider, ProviderRequest(UUID.randomUUID().toString(), "offline-demo", completed + prompt))
     }
 
