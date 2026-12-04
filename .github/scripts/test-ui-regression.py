@@ -39,7 +39,7 @@ def verify_redesign():
     verify_drawer()
     tap("Settings", 20)
     tap("About GEXOR", 20)
-    tap("Version 1.0.2", 20, click=False)
+    tap("Version " + pathlib.Path("VERSION").read_text().strip(), 20, click=False)
     tap("Build " + str(100 + int(os.environ["GITHUB_RUN_NUMBER"])), 20, click=False)
     tap("Back to settings", 20, "content-desc")
     tap("Appearance", 20)

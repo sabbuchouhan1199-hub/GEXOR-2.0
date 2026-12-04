@@ -15,3 +15,5 @@ V1 documents are the active Android requirements. Historical phase/revision stat
 Accepted foundation baseline: signed build 123 (1.0.1), automated gates passed and build-labelled physical smoke evidence received. Build 122 remains historical evidence. [Foundation acceptance and next-phase handoff](v1-docs/09-FOUNDATION-ACCEPTANCE-AND-HANDOFF.md).
 
 - [10 — V1.0.2 approved design and execution specification](v1-docs/10-V1.0.2-DESIGN-AND-EXECUTION-SPEC.md). Planning approved; implementation and release acceptance pending.
+
+- [11 — V1.0.2 QA checkpoint](v1-docs/11-V1.0.2-QA-CHECKPOINT.md): automated evidence and pending physical acceptance.

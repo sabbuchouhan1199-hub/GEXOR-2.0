@@ -165,7 +165,7 @@ jobs:
           latest=$(gh release list --limit 100 --json tagName,isLatest --jq '.[] | select(.isLatest) | .tagName')
           if [[ "$latest" =~ ^build-([0-9]+)$ ]] && (( BASH_REMATCH[1] > code )); then exit 0; fi
           if ! gh release view "$tag" >/dev/null 2>&1; then
-            gh release create "$tag" --target "$GITHUB_SHA" --title "GEXOR $GEXOR_VERSION · build $code" --notes "Signed Android update. Version $GEXOR_VERSION; build $code." --draft
+            gh release create "$tag" --target "$GITHUB_SHA" --title "GEXOR $GEXOR_VERSION · build $code (device test candidate)" --notes "Signed Android update for owner device testing. Version $GEXOR_VERSION; build $code. Automated gates passed before publication; stable acceptance requires matching physical-device evidence and owner approval." --draft
           fi
           if [[ $(gh release view "$tag" --json isDraft --jq .isDraft) == true ]]; then
             gh release upload "$tag" GEXOR-Update.apk SHA256SUMS --clobber
