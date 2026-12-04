@@ -104,7 +104,7 @@ class ChatState(private var provider: AIProvider = OfflineProvider(), dispatcher
     }
 
     private fun startPrompt(prompt: Message) {
-        session.start(provider, ProviderRequest(UUID.randomUUID().toString(), if (live) GEMINI_MODEL else "offline-demo", completed + prompt)) {
+        session.start(provider, ProviderRequest(UUID.randomUUID().toString(), if (live) GEMINI_MODEL else "offline-demo", completed + prompt), wordByWord = live) {
             if (live) verified = true
         }
     }

@@ -47,7 +47,7 @@ fun Welcome(chat: ChatState, modifier: Modifier = Modifier, liveReady: Boolean =
             } else {
                 LazyColumn(state = list, reverseLayout = true, modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(horizontal = GexorSpacing.lg, vertical = GexorSpacing.md),
-                    verticalArrangement = Arrangement.spacedBy(GexorSpacing.lg)) {
+                    verticalArrangement = Arrangement.spacedBy(GexorSpacing.md)) {
                     if (stream.phase != Phase.IDLE) {
                         item(key = "current-response") {
                             AssistantResponse(stream.text, if (stream.text.isNotEmpty() && !busy) ({ copy(stream.text) }) else null,
@@ -68,9 +68,13 @@ fun Welcome(chat: ChatState, modifier: Modifier = Modifier, liveReady: Boolean =
                     items(chat.messages.asReversed(), key = { it.id }) { message ->
                         if (message.role == MessageRole.USER) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                                Surface(Modifier.fillMaxWidth(0.84f), shape = MaterialTheme.shapes.large,
+                                Surface(Modifier.fillMaxWidth(0.84f).wrapContentWidth(Alignment.End),
+                                    shape = MaterialTheme.shapes.large,
                                     color = MaterialTheme.colorScheme.secondaryContainer) {
-                                    SelectionContainer { Text(message.text, Modifier.padding(GexorSpacing.md), style = MaterialTheme.typography.bodyLarge) }
+                                    SelectionContainer {
+                                        Text(message.text, Modifier.padding(horizontal = GexorSpacing.md, vertical = GexorSpacing.sm),
+                                            style = MaterialTheme.typography.bodyLarge)
+                                    }
                                 }
                             }
                         } else AssistantResponse(message.text, { copy(message.text) }, null)

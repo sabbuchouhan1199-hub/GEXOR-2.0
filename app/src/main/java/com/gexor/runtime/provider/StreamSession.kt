@@ -9,7 +9,10 @@ enum class Phase { IDLE, SENDING, STREAMING, COMPLETED, FAILED, CANCELED }
 class StreamState(val phase: Phase = Phase.IDLE, val text: String = "", val detail: String? = null)
 
 /** The owner calls start/stop on the same dispatcher as scope (Main in the app). */
-class StreamSession(private val scope: CoroutineScope) {
+class StreamSession(
+    private val scope: CoroutineScope,
+    private val betweenWords: suspend () -> Unit = { delay(32) }
+) {
     private val current = MutableStateFlow(StreamState())
     val state = current.asStateFlow()
     private var active: Job? = null
@@ -17,7 +20,7 @@ class StreamSession(private val scope: CoroutineScope) {
     private var lastPublish = 0L
     private companion object { const val MAX_OUTPUT_CHARS = 32768 }
 
-    fun start(provider: AIProvider, request: ProviderRequest, onCompleted: () -> Unit = {}) {
+    fun start(provider: AIProvider, request: ProviderRequest, wordByWord: Boolean = false, onCompleted: () -> Unit = {}) {
         if (active != null) return
         val task = scope.launch(start = CoroutineStart.LAZY) {
             val self = coroutineContext.job
@@ -27,18 +30,12 @@ class StreamSession(private val scope: CoroutineScope) {
                     when (event) {
                         is StreamEvent.Delta -> {
                             val remaining = MAX_OUTPUT_CHARS - buffer.length
-                            buffer.append(event.text.take(remaining))
-                            val now = System.nanoTime()
+                            val chunk = event.text.take(remaining)
+                            if (wordByWord) appendWords(chunk) else appendChunk(chunk)
                             if (event.text.length > remaining) {
-                                finish(Phase.FAILED)
+                                finish(Phase.FAILED, "Reply reached the display limit.")
                                 false
-                            } else {
-                                if (current.value.phase != Phase.STREAMING || now - lastPublish >= 40_000_000L) {
-                                    current.value = StreamState(Phase.STREAMING, buffer.toString())
-                                    lastPublish = now
-                                }
-                                true
-                            }
+                            } else true
                         }
                         is StreamEvent.Problem -> {
                             finish(Phase.FAILED, event.detail)
@@ -64,6 +61,38 @@ class StreamSession(private val scope: CoroutineScope) {
         current.value = StreamState(Phase.SENDING)
         active = task
         task.start()
+    }
+
+    // A single SSE delta may hold several paragraphs. Pace new words even when the
+    // terminal event is already queued. Only revealed text enters the session buffer.
+    private suspend fun appendWords(chunk: String) {
+        var start = 0
+        var afterSpace = buffer.lastOrNull()?.isWhitespace() == true
+        for (index in chunk.indices) {
+            val space = chunk[index].isWhitespace()
+            if (!space && afterSpace) {
+                publishSegment(chunk, start, index)
+                if (buffer.isNotEmpty()) betweenWords()
+                start = index
+            }
+            afterSpace = space
+        }
+        publishSegment(chunk, start, chunk.length)
+    }
+
+    private fun publishSegment(chunk: String, start: Int, end: Int) {
+        if (start == end) return
+        buffer.append(chunk, start, end)
+        current.value = StreamState(Phase.STREAMING, buffer.toString())
+    }
+
+    private fun appendChunk(chunk: String) {
+        buffer.append(chunk)
+        val now = System.nanoTime()
+        if (current.value.phase != Phase.STREAMING || now - lastPublish >= 40_000_000L) {
+            current.value = StreamState(Phase.STREAMING, buffer.toString())
+            lastPublish = now
+        }
     }
 
     fun stop() {
