@@ -107,12 +107,12 @@ fun GexorShell(chat: ChatState, credentials: CredentialSettings, appearance: App
                     if (screen == Screen.INTEGRATION) Integration(credentials)
                     else if (screen == Screen.UPDATES) UpdateSettings(updates)
                     else if (screen == Screen.SETTINGS) {
-                        SettingsHub(appearance.label, credentials.status.label, version, updates.installed,
+                        SettingsHub(appearance.label, version,
                             { visit(Screen.APPEARANCE, true) }, { visit(Screen.INTEGRATION, true) },
                             { visit(Screen.UPDATES, true) }, { visit(Screen.REPORT, true) },
                             { visit(Screen.ABOUT, true) })
                     }
-                    else if (screen == Screen.ABOUT) AboutGexor(version, updates.installed)
+                    else if (screen == Screen.ABOUT) AboutGexor(version)
                     else if (screen == Screen.REPORT) TestReport()
                     else AppearanceSettings(appearance, select)
                 }

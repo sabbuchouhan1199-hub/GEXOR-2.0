@@ -1,5 +1,8 @@
 package com.gexor.runtime.ui.screens
 
+import androidx.compose.foundation.layout.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -40,16 +43,28 @@ fun TestReport() {
         prefs.registerOnSharedPreferenceChangeListener(listener)
         onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
     }
-    Text("Automatic test reports", style = MaterialTheme.typography.titleLarge)
-    Text("GEXOR-CGDS · Private GitHub repository")
-    Text(when {
+    Text("Diagnostic sync", style = MaterialTheme.typography.headlineSmall)
+    Spacer(Modifier.height(12.dp))
+    Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surface) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Connection", style = MaterialTheme.typography.titleLarge)
+            Text(when {
         storageError -> "Saved token storage unavailable"
         enabled && saved == true -> "GitHub token saved on device · Sync enabled"
         saved == true -> "GitHub token saved on device · Sync disabled"
         saved == false -> "No saved GitHub token"
         else -> "Checking saved token…"
     })
-    Text("Connect once using a fine-grained GitHub token for GEXOR-CGDS with Contents read and write. App events sync when online. Chat text and keys stay out of reports.")
+            HorizontalDivider()
+            Text("Last successful report sync", style = MaterialTheme.typography.labelLarge)
+            Text(lastSync?.let { value -> runCatching { java.time.Instant.parse(value).atZone(java.time.ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern("dd MMM yyyy, HH:mm:ss")) }.getOrDefault(value) } ?: "Not recorded")
+            if (status.isNotBlank()) Text(status, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("GEXOR-CGDS · Private reports", style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+    Spacer(Modifier.height(16.dp))
+    Text("Connection management", style = MaterialTheme.typography.titleLarge)
+    Text("Connect using a fine-grained token limited to GEXOR-CGDS, with Contents read/write. Chat text and credentials are excluded from reports.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     TextButton(onClick = {
         val uri = android.net.Uri.parse("https://github.com/settings/personal-access-tokens/new")
             .buildUpon().appendQueryParameter("name", "GEXOR device reports")
@@ -60,7 +75,7 @@ fun TestReport() {
                 .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
         } catch (_: android.content.ActivityNotFoundException) { status = "Open GitHub fine-grained token settings in a browser." }
     }) { Text("Create token on GitHub") }
-    OutlinedTextField(token, { token = it }, label = { Text("GitHub token") }, singleLine = true,
+    OutlinedTextField(token, { token = it.take(4096) }, modifier = Modifier.fillMaxWidth(), label = { Text("GitHub token") }, singleLine = true,
         visualTransformation = PasswordVisualTransformation(),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
     Button(enabled = !busy && token.isNotBlank(), onClick = {
@@ -107,7 +122,7 @@ fun TestReport() {
                 finally { busy = false }
             }
         }) { Text("Clear") } }, dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Cancel") } })
-    Text("Local queue limit: 4 MiB. New events are omitted when full.")
-    Text("Last successful report sync: " + (lastSync ?: "Not recorded"))
-    Text(status)
+    Spacer(Modifier.height(16.dp))
+    Text("Local reports", style = MaterialTheme.typography.titleLarge)
+    Text("Queue limit: 4 MiB. New events are omitted when full.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }

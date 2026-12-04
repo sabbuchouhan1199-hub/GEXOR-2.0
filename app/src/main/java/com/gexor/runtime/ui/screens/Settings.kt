@@ -25,11 +25,18 @@ import com.gexor.runtime.data.preferences.Appearance
 fun Integration(settings: CredentialSettings) {
     val entry = remember { TextFieldState() }
     var confirmRemoval by remember { mutableStateOf(false) }
-    Text("Gemini", style = MaterialTheme.typography.titleLarge)
-    Text("Use a dummy key to test local setup. No external requests are made. Active provider: Offline demo.")
+    Text("AI providers", style = MaterialTheme.typography.headlineSmall)
+    Spacer(Modifier.height(8.dp))
+    Text("Configure providers for your workspace.", color = MaterialTheme.colorScheme.onSurfaceVariant)
     Spacer(Modifier.height(16.dp))
-    Text(settings.status.label)
-    Spacer(Modifier.height(12.dp))
+    Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surface) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Google Gemini", style = MaterialTheme.typography.titleLarge)
+            Text(settings.status.label, style = MaterialTheme.typography.bodyLarge)
+            Text("Local configuration only. Use a test key; no external AI requests are made.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+    Spacer(Modifier.height(16.dp))
     Text("API key", style = MaterialTheme.typography.labelLarge)
     BasicSecureTextField(state = entry,
         modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
@@ -41,14 +48,17 @@ fun Integration(settings: CredentialSettings) {
         textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
         enabled = !settings.busy)
-    Button(enabled = !settings.busy && entry.text.isNotBlank(), onClick = {
+    Spacer(Modifier.height(12.dp))
+    Button(modifier = Modifier.fillMaxWidth(), enabled = !settings.busy && entry.text.isNotBlank(), onClick = {
         settings.save(entry.text.toString())
         entry.edit { replace(0, length, "") }
     }) { Text(if (settings.status == KeyStatus.SAVED) "Replace key" else "Save key") }
     if (settings.status == KeyStatus.SAVED || settings.status == KeyStatus.UNKNOWN) {
         TextButton(enabled = !settings.busy, onClick = { confirmRemoval = true }) { Text("Remove key") }
     }
-    if (settings.error) Text("Couldn’t verify local storage. Remove the stored key or enter a replacement.")
+    if (settings.error) Text("Couldn’t verify local storage. Remove the stored key or enter a replacement.", color = MaterialTheme.colorScheme.error)
+    Spacer(Modifier.height(12.dp))
+    Text("Your key is encrypted on this device. A saved key does not mean the provider is connected.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     if (confirmRemoval) AlertDialog(onDismissRequest = { confirmRemoval = false },
         title = { Text("Remove the saved key?") },
         confirmButton = { TextButton(onClick = {

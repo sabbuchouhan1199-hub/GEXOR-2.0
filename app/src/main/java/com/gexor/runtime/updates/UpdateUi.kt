@@ -53,13 +53,20 @@ fun UpdateSettings(updates: AppUpdates) {
     val context = LocalContext.current
     @Suppress("DEPRECATION")
     val version = remember(context) { context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty() }
-    Text("Updates", style = MaterialTheme.typography.titleLarge)
-    Text("Installed version " + version)
-    Text("Installed build " + updates.installed)
-    Spacer(Modifier.height(GexorSpacing.md))
-    Text(updates.status)
-    Text("Automatic checks enabled. Android confirmation is required to install a signed update.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+    Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surface) {
+        Column(Modifier.fillMaxWidth().padding(GexorSpacing.xl), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(GexorSpacing.md)) {
+            com.gexor.runtime.ui.components.GexorIcon(com.gexor.runtime.ui.components.GexorGlyph.RETRY)
+            Text(updates.status, style = MaterialTheme.typography.titleLarge, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            if (updates.checking || updates.downloading) LinearProgressIndicator(Modifier.fillMaxWidth())
+            Text("Installed version " + version, style = MaterialTheme.typography.bodyLarge)
+            Text("Build " + updates.installed, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+    Spacer(Modifier.height(GexorSpacing.lg))
     val enabled = !updates.checking && !updates.downloading && updates.installFile == null
-    TextButton(onClick = updates::check, enabled = enabled) { Text("Check for updates") }
-    if (updates.available != null) Button(onClick = updates::download, enabled = enabled) { Text("Update now") }
+    OutlinedButton(onClick = updates::check, enabled = enabled, modifier = Modifier.fillMaxWidth()) { Text("Check for updates") }
+    if (updates.available != null) Button(onClick = updates::download, enabled = enabled, modifier = Modifier.fillMaxWidth()) { Text("Update now") }
+    Spacer(Modifier.height(GexorSpacing.md))
+    Text("Automatic checks are enabled. Android confirmation is required to install a verified signed update.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
 }

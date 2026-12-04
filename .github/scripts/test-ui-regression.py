@@ -1,5 +1,4 @@
 """Exercise the redesigned V1 chat, drawer and settings on the signed offline CI fixture."""
-import os
 import pathlib
 import re
 import runpy
@@ -40,7 +39,7 @@ def verify_redesign():
     tap("Settings", 20)
     tap("About GEXOR", 20)
     tap("Version " + pathlib.Path("VERSION").read_text().strip(), 20, click=False)
-    tap("Build " + str(100 + int(os.environ["GITHUB_RUN_NUMBER"])), 20, click=False)
+    tap("HASAN TECH STUDIO", 20, click=False)
     tap("Back to settings", 20, "content-desc")
     tap("Appearance", 20)
     tap("Choose a theme", 20, click=False)

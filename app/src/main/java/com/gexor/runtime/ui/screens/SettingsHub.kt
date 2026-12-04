@@ -10,7 +10,7 @@ import com.gexor.runtime.ui.theme.GexorSpacing
 
 @Composable
 fun SettingsHub(
-    appearance: String, credential: String, version: String, build: Long,
+    appearance: String, version: String,
     openAppearance: () -> Unit, openIntegration: () -> Unit, openUpdates: () -> Unit,
     openDiagnostics: () -> Unit, openAbout: () -> Unit
 ) {
@@ -19,12 +19,12 @@ fun SettingsHub(
             SettingsRow("Appearance", appearance, GexorGlyph.APPEARANCE, openAppearance)
         }
         SettingsGroup("AI system") {
-            SettingsRow("AI integration", "Offline demo · Gemini " + credential, GexorGlyph.CPU, openIntegration)
+            SettingsRow("AI integration", "Manage providers and API keys", GexorGlyph.CPU, openIntegration)
         }
         SettingsGroup("System") {
-            SettingsRow("App updates", "Installed build " + build, GexorGlyph.RETRY, openUpdates)
+            SettingsRow("App updates", "Check for new versions", GexorGlyph.RETRY, openUpdates)
             HorizontalDivider(Modifier.padding(horizontal = GexorSpacing.md))
-            SettingsRow("Diagnostics", "Private reports and sync", GexorGlyph.DIAGNOSTICS, openDiagnostics)
+            SettingsRow("Diagnostics", "Manage private development reports", GexorGlyph.DIAGNOSTICS, openDiagnostics)
         }
         SettingsGroup("Information") {
             SettingsRow("About GEXOR", "Version " + version, GexorGlyph.INFO, openAbout)
@@ -58,21 +58,38 @@ private fun SettingsRow(title: String, detail: String, icon: GexorGlyph, action:
 }
 
 @Composable
-fun AboutGexor(version: String, build: Long) {
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(GexorSpacing.lg),
+fun AboutGexor(version: String) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(GexorSpacing.xl),
         horizontalAlignment = Alignment.CenterHorizontally) {
         Brand()
         Text(GEXOR_TAGLINE, style = MaterialTheme.typography.bodyLarge)
+        Text("Version " + version, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("GEXOR is an AI workspace designed for simple, flexible conversations and secure provider configuration. This development version uses a local demonstration provider.",
+            style = MaterialTheme.typography.bodyLarge, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surface) {
             Column(Modifier.fillMaxWidth().padding(GexorSpacing.lg), verticalArrangement = Arrangement.spacedBy(GexorSpacing.md)) {
-                Text("Version " + version, style = MaterialTheme.typography.titleLarge)
-                Text("Build " + build)
+                Text("Developed by", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("HASAN TECH STUDIO", style = MaterialTheme.typography.titleLarge)
                 HorizontalDivider()
-                Text("Platform · Android")
-                Text("Technology · Kotlin and Jetpack Compose")
-                Text("Distribution · Personal APK")
-                Text("Active provider · Offline demo", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Contact us", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                SelectionContact()
+                TextButton(onClick = {
+                    try {
+                        context.startActivity(android.content.Intent(android.content.Intent.ACTION_SENDTO,
+                            android.net.Uri.parse("mailto:sabbuchouhan1199@gmail.com")))
+                    } catch (_: android.content.ActivityNotFoundException) {
+                        android.widget.Toast.makeText(context, "No email app available", android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                }) { Text("Send email") }
             }
         }
+    }
+}
+
+@Composable
+private fun SelectionContact() {
+    androidx.compose.foundation.text.selection.SelectionContainer {
+        Text("sabbuchouhan1199@gmail.com", style = MaterialTheme.typography.bodyLarge)
     }
 }
