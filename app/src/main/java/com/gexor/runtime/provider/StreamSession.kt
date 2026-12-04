@@ -6,7 +6,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.takeWhile
 
 enum class Phase { IDLE, SENDING, STREAMING, COMPLETED, FAILED, CANCELED }
-class StreamState(val phase: Phase = Phase.IDLE, val text: String = "")
+class StreamState(val phase: Phase = Phase.IDLE, val text: String = "", val detail: String? = null)
 
 /** The owner calls start/stop on the same dispatcher as scope (Main in the app). */
 class StreamSession(private val scope: CoroutineScope) {
@@ -17,7 +17,7 @@ class StreamSession(private val scope: CoroutineScope) {
     private var lastPublish = 0L
     private companion object { const val MAX_OUTPUT_CHARS = 32768 }
 
-    fun start(provider: AIProvider, request: ProviderRequest) {
+    fun start(provider: AIProvider, request: ProviderRequest, onCompleted: () -> Unit = {}) {
         if (active != null) return
         val task = scope.launch(start = CoroutineStart.LAZY) {
             val self = coroutineContext.job
@@ -40,7 +40,12 @@ class StreamSession(private val scope: CoroutineScope) {
                                 true
                             }
                         }
+                        is StreamEvent.Problem -> {
+                            finish(Phase.FAILED, event.detail)
+                            false
+                        }
                         StreamEvent.Completed, StreamEvent.Failed -> {
+                            if (event == StreamEvent.Completed) onCompleted()
                             finish(if (event == StreamEvent.Completed) Phase.COMPLETED else Phase.FAILED)
                             false
                         }
@@ -73,8 +78,8 @@ class StreamSession(private val scope: CoroutineScope) {
         current.value = StreamState()
     }
 
-    private fun finish(phase: Phase) {
+    private fun finish(phase: Phase, detail: String? = null) {
         active = null
-        current.value = StreamState(phase, buffer.toString())
+        current.value = StreamState(phase, buffer.toString(), detail)
     }
 }

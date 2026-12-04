@@ -10,6 +10,7 @@ class ProviderRequest(val id: String, val model: String, val messages: List<Mess
 
 sealed interface StreamEvent {
     class Delta(val text: String) : StreamEvent
+    class Problem(val detail: String) : StreamEvent
     data object Completed : StreamEvent
     data object Failed : StreamEvent
 }

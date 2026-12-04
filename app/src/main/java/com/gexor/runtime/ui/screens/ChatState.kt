@@ -25,7 +25,7 @@ internal fun boundedCompletedTurns(turns: List<Message>, promptLength: Int): Lis
     return turns.subList(start, turns.size).toList()
 }
 
-class ChatState(private val provider: AIProvider = OfflineProvider(), dispatcher: CoroutineDispatcher = Dispatchers.Main.immediate) : ViewModel() {
+class ChatState(private var provider: AIProvider = OfflineProvider(), dispatcher: CoroutineDispatcher = Dispatchers.Main.immediate) : ViewModel() {
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
     private val session = StreamSession(scope)
     val stream = session.state
@@ -74,8 +74,39 @@ class ChatState(private val provider: AIProvider = OfflineProvider(), dispatcher
         startPrompt(prompt)
     }
 
+    var live by mutableStateOf(false)
+        private set
+    var verified by mutableStateOf(false)
+        private set
+    private val offline = provider
+    private var gemini: AIProvider? = null
+
+    fun configure(geminiProvider: AIProvider, selected: Boolean) {
+        gemini = geminiProvider
+        selectLive(selected)
+    }
+
+    fun selectLive(value: Boolean) {
+        if (live == value) return
+        session.stop()
+        val previous = stream.value.text
+        if (previous.isNotEmpty()) messages = messages + Message(Role.ASSISTANT, previous)
+        session.reset()
+        lastPrompt = null
+        completed = emptyList()
+        live = value
+        provider = if (value) requireNotNull(gemini) else offline
+    }
+
+    fun credentialChanged() {
+        if (live) session.stop()
+        verified = false
+    }
+
     private fun startPrompt(prompt: Message) {
-        session.start(provider, ProviderRequest(UUID.randomUUID().toString(), "offline-demo", completed + prompt))
+        session.start(provider, ProviderRequest(UUID.randomUUID().toString(), if (live) GEMINI_MODEL else "offline-demo", completed + prompt)) {
+            if (live) verified = true
+        }
     }
 
     fun stop() { Diagnostics.event("stop"); session.stop() }

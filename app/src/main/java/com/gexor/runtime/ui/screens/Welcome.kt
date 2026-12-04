@@ -22,7 +22,7 @@ import com.gexor.runtime.ui.theme.GexorSpacing
 import kotlinx.coroutines.launch
 
 @Composable
-fun Welcome(chat: ChatState, modifier: Modifier = Modifier) {
+fun Welcome(chat: ChatState, modifier: Modifier = Modifier, liveReady: Boolean = true, openIntegration: () -> Unit = {}) {
     val stream by chat.stream.collectAsState()
     val busy = stream.phase == Phase.SENDING || stream.phase == Phase.STREAMING
     val list = rememberLazyListState()
@@ -51,12 +51,12 @@ fun Welcome(chat: ChatState, modifier: Modifier = Modifier) {
                     if (stream.phase != Phase.IDLE) {
                         item(key = "current-response") {
                             AssistantResponse(stream.text, if (stream.text.isNotEmpty() && !busy) ({ copy(stream.text) }) else null,
-                                if (chat.canRetry) chat::retry else null)
+                                if (chat.canRetry && (!chat.live || liveReady)) chat::retry else null)
                             val status = when (stream.phase) {
-                                Phase.SENDING -> "Preparing…"
+                                Phase.SENDING -> if (chat.live) "Waiting for Gemini…" else "Preparing…"
                                 Phase.STREAMING -> "Generating…"
                                 Phase.CANCELED -> "Stopped"
-                                Phase.FAILED -> "Response failed. Retry or send another message."
+                                Phase.FAILED -> stream.detail ?: "Response failed. Retry or send another message."
                                 else -> ""
                             }
                             if (status.isNotEmpty()) Text(status,
@@ -81,6 +81,9 @@ fun Welcome(chat: ChatState, modifier: Modifier = Modifier) {
                         .semantics { contentDescription = "Jump to latest message" }) { GexorIcon(GexorGlyph.DOWN) }
             }
         }
+        if (chat.live && !liveReady) TextButton(onClick = openIntegration, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+            Text("Check Gemini key in AI integration")
+        }
         OutlinedTextField(value = chat.draft, onValueChange = chat::edit,
             modifier = Modifier.fillMaxWidth().padding(horizontal = GexorSpacing.md)
                 .semantics { contentDescription = "Message" },
@@ -88,15 +91,13 @@ fun Welcome(chat: ChatState, modifier: Modifier = Modifier) {
             shape = MaterialTheme.shapes.extraLarge,
             trailingIcon = {
                 FilledIconButton(onClick = { if (busy) chat.stop() else chat.send() },
-                    enabled = busy || chat.draft.isNotBlank(), shape = CircleShape,
+                    enabled = busy || (chat.draft.isNotBlank() && (!chat.live || liveReady)), shape = CircleShape,
                     modifier = Modifier.padding(end = GexorSpacing.xs).size(GexorSpacing.touchTarget)
                         .semantics { contentDescription = if (busy) "Stop" else "Send" }) {
                     GexorIcon(if (busy) GexorGlyph.STOP else GexorGlyph.SEND)
                 }
             })
-        Text("Offline demo", Modifier.align(Alignment.CenterHorizontally)
-            .padding(vertical = GexorSpacing.sm), style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(GexorSpacing.sm))
     }
 }
 

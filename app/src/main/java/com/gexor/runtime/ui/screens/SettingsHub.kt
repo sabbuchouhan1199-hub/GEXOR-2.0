@@ -66,7 +66,7 @@ fun AboutGexor(version: String) {
         Brand()
         Text(GEXOR_TAGLINE, style = MaterialTheme.typography.bodyLarge)
         Text("Version " + version, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text("GEXOR is an AI workspace designed for simple, flexible conversations and secure provider configuration. This development version uses a local demonstration provider.",
+        Text("GEXOR is an AI workspace designed for simple, flexible conversations and secure provider configuration. Choose live Gemini replies or a local offline demo.",
             style = MaterialTheme.typography.bodyLarge, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surface) {
             Column(Modifier.fillMaxWidth().padding(GexorSpacing.lg), verticalArrangement = Arrangement.spacedBy(GexorSpacing.md)) {

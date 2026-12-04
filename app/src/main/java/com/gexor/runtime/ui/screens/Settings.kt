@@ -22,7 +22,7 @@ import com.gexor.runtime.data.preferences.Appearance
 
 @Composable
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
-fun Integration(settings: CredentialSettings) {
+fun Integration(settings: CredentialSettings, chat: ChatState, select: (Boolean) -> Unit) {
     val entry = remember { TextFieldState() }
     var confirmRemoval by remember { mutableStateOf(false) }
     Text("AI providers", style = MaterialTheme.typography.headlineSmall)
@@ -32,8 +32,8 @@ fun Integration(settings: CredentialSettings) {
     Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surface) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Google Gemini", style = MaterialTheme.typography.titleLarge)
-            Text(settings.status.label, style = MaterialTheme.typography.bodyLarge)
-            Text("Local configuration only. Use a test key; no external AI requests are made.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+            Text(if (chat.verified && settings.status == KeyStatus.SAVED) "Connected · Reply received" else settings.status.label, style = MaterialTheme.typography.bodyLarge)
+            Text("Gemini 3.1 Flash-Lite uses your key. Sending shares your message and recent completed Gemini turns with Google.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
         }
     }
     Spacer(Modifier.height(16.dp))
@@ -50,6 +50,7 @@ fun Integration(settings: CredentialSettings) {
         enabled = !settings.busy)
     Spacer(Modifier.height(12.dp))
     Button(modifier = Modifier.fillMaxWidth(), enabled = !settings.busy && entry.text.isNotBlank(), onClick = {
+        chat.credentialChanged()
         settings.save(entry.text.toString())
         entry.edit { replace(0, length, "") }
     }) { Text(if (settings.status == KeyStatus.SAVED) "Replace key" else "Save key") }
@@ -59,12 +60,19 @@ fun Integration(settings: CredentialSettings) {
     if (settings.error) Text("Couldn’t verify local storage. Remove the stored key or enter a replacement.", color = MaterialTheme.colorScheme.error)
     Spacer(Modifier.height(12.dp))
     Text("Your key is encrypted on this device. A saved key does not mean the provider is connected.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilterChip(selected = !chat.live, onClick = { select(false) }, label = { Text("Offline demo") })
+        FilterChip(selected = chat.live, onClick = { select(true) },
+            enabled = settings.status == KeyStatus.SAVED && !settings.busy, label = { Text("Gemini") })
+    }
     if (confirmRemoval) AlertDialog(onDismissRequest = { confirmRemoval = false },
         title = { Text("Remove the saved key?") },
         confirmButton = { TextButton(onClick = {
             confirmRemoval = false
             entry.edit { replace(0, length, "") }
+            chat.credentialChanged()
             settings.remove()
+            select(false)
         }) { Text("Remove") } },
         dismissButton = { TextButton(onClick = { confirmRemoval = false }) { Text("Cancel") } })
 }

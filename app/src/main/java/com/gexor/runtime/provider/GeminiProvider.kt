@@ -1,0 +1,124 @@
+package com.gexor.runtime.provider
+
+import com.gexor.runtime.data.credentials.CredentialStore
+import java.io.BufferedReader
+import java.io.IOException
+import java.net.SocketTimeoutException
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.channels.trySendBlocking
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.flowOn
+import okhttp3.Call
+import okhttp3.Callback
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
+import org.json.JSONArray
+import org.json.JSONObject
+
+internal const val GEMINI_MODEL = "gemini-3.1-flash-lite"
+
+internal fun geminiBody(request: ProviderRequest): String {
+    val contents = JSONArray()
+    for (message in request.messages) {
+        contents.put(JSONObject().put("role", if (message.role == Role.USER) "user" else "model")
+            .put("parts", JSONArray().put(JSONObject().put("text", message.text))))
+    }
+    return JSONObject().put("contents", contents).toString()
+}
+
+private fun httpFailure(code: Int) = when (code) {
+    400, 401, 403 -> "Gemini rejected this request. Check your API key and its permissions."
+    404 -> "This Gemini model is unavailable for your key."
+    429 -> "Gemini quota or rate limit reached. Check your quota before retrying."
+    else -> "Gemini is unavailable. Try again later."
+}
+
+internal fun readGeminiStream(reader: BufferedReader, publish: (StreamEvent) -> Unit) {
+    val data = StringBuilder()
+    var hasText = false
+    while (true) {
+        val line = reader.readLine()
+        if (line != null && line.isNotEmpty()) {
+            if (line.startsWith("data:")) data.appendLine(line.substringAfter(':').trimStart())
+            continue
+        }
+        if (data.isNotEmpty()) {
+            val frame = JSONObject(data.toString())
+            data.clear()
+            frame.optJSONObject("error")?.let {
+                publish(StreamEvent.Problem(httpFailure(it.optInt("code"))))
+                return
+            }
+            val candidate = frame.optJSONArray("candidates")?.optJSONObject(0)
+            val parts = candidate?.optJSONObject("content")?.optJSONArray("parts")
+            for (i in 0 until (parts?.length() ?: 0)) {
+                val part = parts?.optJSONObject(i) ?: continue
+                val text = part.optString("text")
+                if (!part.optBoolean("thought") && text.isNotEmpty()) {
+                    hasText = true
+                    publish(StreamEvent.Delta(text))
+                }
+            }
+            val reason = candidate?.optString("finishReason").orEmpty()
+            if (reason.isNotEmpty() || frame.optJSONObject("promptFeedback")?.has("blockReason") == true) {
+                publish(when {
+                    reason == "STOP" && hasText -> StreamEvent.Completed
+                    reason == "MAX_TOKENS" -> StreamEvent.Problem("Gemini reached its output limit.")
+                    else -> StreamEvent.Problem("Gemini could not complete this reply.")
+                })
+                return
+            }
+        }
+        if (line == null) {
+            publish(StreamEvent.Problem("The connection ended before the reply was complete."))
+            return
+        }
+    }
+}
+
+class GeminiProvider(private val vault: CredentialStore) : AIProvider {
+    private val client = OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
+        .retryOnConnectionFailure(false).readTimeout(60, TimeUnit.SECONDS).build()
+
+    override fun stream(request: ProviderRequest) = callbackFlow<StreamEvent> {
+        val key = vault.withValue { it?.toString(Charsets.UTF_8)?.trim() }
+        if (key.isNullOrEmpty()) {
+            send(StreamEvent.Problem("Save a Gemini API key in AI integration to send a message."))
+            close()
+            return@callbackFlow
+        }
+        val url = "https://generativelanguage.googleapis.com/v1beta/models/${request.model}:streamGenerateContent?alt=sse"
+        val call = client.newCall(Request.Builder().url(url).header("x-goog-api-key", key)
+            .post(geminiBody(request).toRequestBody("application/json".toMediaType())).build())
+        fun networkFailure(error: IOException) = StreamEvent.Problem(if (error is SocketTimeoutException)
+            "Gemini timed out. Try again." else "Connection interrupted. Check your network.")
+        call.enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) {
+                trySendBlocking(networkFailure(e))
+                close()
+            }
+            override fun onResponse(call: Call, response: Response) {
+                try {
+                    response.use {
+                        if (!it.isSuccessful) trySendBlocking(StreamEvent.Problem(httpFailure(it.code)))
+                        else readGeminiStream(requireNotNull(it.body).charStream().buffered()) { event ->
+                            if (trySendBlocking(event).isFailure) throw IOException()
+                        }
+                    }
+                } catch (e: IOException) {
+                    trySendBlocking(networkFailure(e))
+                } catch (_: Exception) {
+                    trySendBlocking(StreamEvent.Problem("Gemini returned an unreadable reply."))
+                } finally {
+                    close()
+                }
+            }
+        })
+        awaitClose { call.cancel() }
+    }.flowOn(Dispatchers.IO)
+}

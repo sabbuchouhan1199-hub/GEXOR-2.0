@@ -34,6 +34,8 @@ class MainActivity : ComponentActivity() {
         Diagnostics.initialize(this)
         Diagnostics.event("activity_create_orientation_" + resources.configuration.orientation)
         if (savedInstanceState == null) splash.revealWordmark()
+        val providerPrefs = getSharedPreferences("provider", MODE_PRIVATE)
+        chat.configure(com.gexor.runtime.provider.GeminiProvider(com.gexor.runtime.data.credentials.CredentialStore(applicationContext)), providerPrefs.getBoolean("gemini", false))
         val preferences = AppearancePreferences(this)
         val initialAppearance = preferences.read()
         val initialDark = when (initialAppearance) {

@@ -1,0 +1,40 @@
+package com.gexor.runtime
+
+import com.gexor.runtime.provider.*
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
+
+class GeminiProtocolTest {
+    private fun events(vararg frames: String): List<StreamEvent> {
+        val input = frames.joinToString("\n\n") { "data: $it" }
+        return buildList { readGeminiStream(input.reader().buffered()) { add(it) } }
+    }
+
+    @Test fun ordersVisibleTextAndRequiresStop() {
+        val delta = """{"candidates":[{"content":{"parts":[{"thought":true,"text":"hidden"},{"text":"hello"}]}}]}"""
+        val stop = """{"candidates":[{"finishReason":"STOP"}]}"""
+        val stream = events(delta, stop)
+        assertEquals(listOf("hello"), stream.filterIsInstance<StreamEvent.Delta>().map { it.text })
+        assertSame(StreamEvent.Completed, stream.last())
+        assertTrue(events(delta).last() is StreamEvent.Problem)
+        assertTrue(events(stop).last() is StreamEvent.Problem)
+    }
+
+    @Test fun preservesPartialOutputOnLimitAndHidesProviderErrorBodies() {
+        val limited = events("""{"candidates":[{"content":{"parts":[{"text":"part"}]},"finishReason":"MAX_TOKENS"}]}""")
+        assertEquals("part", (limited.first() as StreamEvent.Delta).text)
+        assertTrue(limited.last() is StreamEvent.Problem)
+        val quota = events("""{"error":{"code":429,"message":"private"}}""").single() as StreamEvent.Problem
+        assertTrue(quota.detail.contains("quota"))
+        assertFalse(quota.detail.contains("private"))
+    }
+
+    @Test fun requestUsesGeminiRolesAndPreservesPrompt() {
+        val turns = listOf(Message(Role.USER,"first"), Message(Role.ASSISTANT,"answer"), Message(Role.USER,"next\nline"))
+        val payload = JSONObject(geminiBody(ProviderRequest("test", GEMINI_MODEL, turns))).getJSONArray("contents")
+        assertEquals(3, payload.length())
+        assertEquals("model", payload.getJSONObject(1).getString("role"))
+        assertEquals("next\nline", payload.getJSONObject(2).getJSONArray("parts").getJSONObject(0).getString("text"))
+    }
+}

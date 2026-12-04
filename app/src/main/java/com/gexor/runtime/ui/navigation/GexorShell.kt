@@ -88,7 +88,10 @@ fun GexorShell(chat: ChatState, credentials: CredentialSettings, appearance: App
         }
         Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
             Column(Modifier.safeDrawingPadding().imePadding()) {
-                CenterAlignedTopAppBar(title = { if (screen == Screen.CHAT) Text(if (chat.messages.isEmpty()) "New chat" else "Chat") else Text(screen.title) }, windowInsets = WindowInsets(0),
+                CenterAlignedTopAppBar(title = { if (screen == Screen.CHAT) Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+                        Text(if (chat.messages.isEmpty()) "New chat" else "Chat")
+                        Text(if (chat.live) "Gemini" else "Offline demo", style = MaterialTheme.typography.labelMedium)
+                    } else Text(screen.title) }, windowInsets = WindowInsets(0),
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
                     navigationIcon = {
                         IconButton(onClick = {
@@ -104,9 +107,12 @@ fun GexorShell(chat: ChatState, credentials: CredentialSettings, appearance: App
                             modifier = Modifier.semantics { contentDescription = if (fromSettings) "Back to settings" else "Back to chat" }) { GexorIcon(GexorGlyph.BACK) }
                     })
                 if (screen != Screen.UPDATES) ChannelUpdateBanner(updates)
-                if (screen == Screen.CHAT) Welcome(chat, Modifier.fillMaxSize())
+                if (screen == Screen.CHAT) Welcome(chat, Modifier.fillMaxSize(), credentials.status == KeyStatus.SAVED && !credentials.busy) { visit(Screen.INTEGRATION) }
                 else Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(GexorSpacing.lg)) {
-                    if (screen == Screen.INTEGRATION) Integration(credentials)
+                    if (screen == Screen.INTEGRATION) Integration(credentials, chat) { selected ->
+                        chat.selectLive(selected)
+                        context.getSharedPreferences("provider", android.content.Context.MODE_PRIVATE).edit().putBoolean("gemini", selected).apply()
+                    }
                     else if (screen == Screen.UPDATES) ChannelUpdateSettings(updates)
                     else if (screen == Screen.SETTINGS) {
                         SettingsHub(appearance.label, version,
