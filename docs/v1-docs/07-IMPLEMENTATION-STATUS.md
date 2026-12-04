@@ -76,6 +76,10 @@ The two emulator tests cover synthetic-key save, fresh store instance, randomize
 [Download GEXOR-P2-APK](https://github.com/sabbuchouhan1199-hub/GEXOR-2.0/actions/runs/47002636476/artifacts/15670701917). Artifact ID 15670701917, ZIP size 10,523,173 bytes, expiry 2026-12-17. Includes `GEXOR-P2.apk` and `SHA256SUMS`. APK SHA-256: `3a0ce77a26d6538a52374f266273fc8cdcfe1f6264be6de578e22d295e492582`.
 
 ## P3 offline variant — 2026-12-04
-Founder confirmed P2 device testing and accepted offline development. Live Gemini integration is deferred due to provider eligibility. Version 1.0.0-alpha.4 introduces deterministic local streaming, temporary conversation, Stop, and guarded new chat. Input limited to 4000 characters and context to 19 messages. Existing dummy credential storage is retained; no INTERNET permission or external calls. CI and device acceptance remain pending until evidence is available.
+Founder confirmed P2 device testing and accepted offline development. Live Gemini integration is deferred due to provider eligibility. Version 1.0.0-alpha.4 introduces deterministic local streaming, temporary conversation, Stop, and guarded new chat. Input limited to 4000 characters and context to 19 messages. Existing dummy credential storage is retained; no INTERNET permission or external calls.
 
-P3 first CI attempt (run 47197188853) failed Kotlin compilation in Welcome.kt: Compose semantics Role conflicted with provider Role. Corrected with explicit aliased provider import. Replacement CI pending.
+P3 first CI attempt (run 47197188853) failed Kotlin compilation in Welcome.kt: Compose semantics Role conflicted with provider Role. Corrected with explicit aliased provider import. [Android build #8](https://github.com/sabbuchouhan1199-hub/GEXOR-2.0/actions/runs/47197685902) passed and published the P3 offline APK.
+
+### P3 offline device acceptance — 2026-12-04
+
+The OPPO A54 recording shows a streamed demo reply reaching completion, Discard clearing the conversation, and a successful reply in the fresh chat. The founder separately confirmed that Stop halted an in-progress reply and Keep chat preserved existing messages. The P3 offline device check passed.
