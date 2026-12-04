@@ -47,16 +47,23 @@ fun Welcome(chat: ChatState, modifier: Modifier = Modifier) {
             if (status.isNotEmpty()) Text(status, Modifier.padding(vertical = 8.dp).semantics { liveRegion = LiveRegionMode.Polite })
         }
         HorizontalDivider()
-        Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.Bottom,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(value = chat.draft, onValueChange = chat::edit,
-                modifier = Modifier.weight(1f).semantics { contentDescription = "Message" },
-                placeholder = { Text("Message…") }, maxLines = 3,
-                shape = RoundedCornerShape(16.dp))
-            Button(onClick = { if (busy) chat.stop() else chat.send() },
-                enabled = busy || chat.draft.isNotBlank(), modifier = Modifier.heightIn(min = 52.dp)) {
-                Text(if (busy) "Stop" else "Send")
+        OutlinedTextField(
+            value = chat.draft,
+            onValueChange = chat::edit,
+            modifier = Modifier.fillMaxWidth().padding(12.dp).semantics { contentDescription = "Message" },
+            placeholder = { Text("Message…") },
+            minLines = 1,
+            maxLines = 6,
+            shape = RoundedCornerShape(16.dp),
+            trailingIcon = {
+                Button(
+                    onClick = { if (busy) chat.stop() else chat.send() },
+                    enabled = busy || chat.draft.isNotBlank(),
+                    modifier = Modifier.padding(end = 6.dp)
+                ) {
+                    Text(if (busy) "Stop" else "Send")
+                }
             }
-        }
+        )
     }
 }
