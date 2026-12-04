@@ -27,14 +27,15 @@ class ChatState : ViewModel() {
     val canSend get() = draft.isNotBlank() && !busy
     val hasContent get() = draft.isNotEmpty() || messages.isNotEmpty()
 
-    init {
-        scope.launch { stream.map { it.phase }.distinctUntilChanged().collect { Diagnostics.event("chat_" + it.name) } }
+    private val phaseObserver = scope.launch(start = CoroutineStart.LAZY) {
+        stream.map { it.phase }.distinctUntilChanged().collect { Diagnostics.event("chat_" + it.name) }
     }
 
     fun edit(text: String) { draft = text.take(4000) }
 
     fun send() {
         if (!canSend) return
+        phaseObserver.start()
         Diagnostics.event("send")
         val previous = stream.value.text
         if (previous.isNotEmpty()) messages = messages + Message(Role.ASSISTANT, previous)
