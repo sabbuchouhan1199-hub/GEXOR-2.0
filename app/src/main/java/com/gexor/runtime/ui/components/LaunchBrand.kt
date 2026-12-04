@@ -23,6 +23,9 @@ internal fun brandLabelTop(iconTop: Int, iconHeight: Int, gap: Int, labelHeight:
     return top.takeIf { it >= 0 && it + labelHeight + gap <= layerHeight }
 }
 
+internal const val BRAND_EXIT_DURATION_MS = 2000L
+internal val brandHoldDurationMs get() = BRAND_EXIT_DURATION_MS - GexorMotion.COMPONENT_MS - GexorMotion.SCREEN_MS
+
 fun SplashScreen.revealWordmark() {
     setOnExitAnimationListener { splash ->
         val layer = splash.view as? ViewGroup
@@ -82,7 +85,7 @@ fun SplashScreen.revealWordmark() {
         val animator = AnimatorSet().apply {
             playSequentially(
                 ObjectAnimator.ofFloat(label, View.ALPHA, 0f, 1f).apply { duration = GexorMotion.COMPONENT_MS.toLong() },
-                ObjectAnimator.ofFloat(layer, View.ALPHA, 1f, 0f).apply { duration = GexorMotion.SCREEN_MS.toLong() }
+                ObjectAnimator.ofFloat(layer, View.ALPHA, 1f, 0f).apply { duration = GexorMotion.SCREEN_MS.toLong(); startDelay = brandHoldDurationMs }
             )
             addListener(object : AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: Animator) = finish()

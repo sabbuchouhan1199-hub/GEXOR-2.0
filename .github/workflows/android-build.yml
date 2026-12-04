@@ -1,7 +1,7 @@
 name: Android build
 on:
   push:
-    branches: [main, 'dev/v1.0.2']
+    branches: [main, 'dev/v1.0.2', 'dev/v1.0.2-polish']
     paths:
       - 'app/**'
       - '.github/scripts/**'

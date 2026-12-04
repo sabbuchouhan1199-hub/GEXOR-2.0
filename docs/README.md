@@ -19,3 +19,5 @@ Accepted foundation baseline: signed build 123 (1.0.1), automated gates passed a
 - [11 — V1.0.2 QA checkpoint](v1-docs/11-V1.0.2-QA-CHECKPOINT.md): automated evidence and pending physical acceptance.
 
 - [12 — V1.0.2 acceptance and handoff](v1-docs/12-V1.0.2-ACCEPTANCE-AND-HANDOFF.md): accepted build 133 and evidence.
+
+- [13 — V1.0.2 UI polish](v1-docs/13-V1.0.2-UI-POLISH.md): approved refinements and execution status.

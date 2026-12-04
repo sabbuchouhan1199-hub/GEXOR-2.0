@@ -24,18 +24,18 @@ def verify_drawer():
         nodes = [n for n in root.iter("node") if "Navigation drawer" in n.get("content-desc", "")]
         for node in nodes:
             left, top, right, bottom = map(int, re.findall(r"\d+", node.get("bounds", "")))
-            if abs((right - left) * 2 - width) <= 2:
-                print(f"Drawer measured {right-left}px of {width}px (50%).")
+            if abs((right - left) * 4 - width * 3) <= 4:
+                print(f"Drawer measured {right-left}px of {width}px (75%).")
                 return
         time.sleep(1)
-    raise AssertionError("Half-width drawer bounds not verified")
+    raise AssertionError("75% drawer bounds not verified")
 
 
 def verify_redesign():
     # The signed upgrade test leaves the device offline and uses only synthetic data.
     shell("am", "force-stop", package)
     shell("am", "start", "-W", "-n", package + "/.MainActivity")
-    tap("Welcome.", 20, click=False)
+    tap("How can I help you?", 20, click=False)
     verify_drawer()
     tap("Settings", 20)
     tap("About GEXOR", 20)
@@ -63,7 +63,7 @@ def verify_redesign():
     tap("QA-draft", 20, click=False)
     tap("New chat", 20, "content-desc")
     tap("Discard", 20)
-    tap("Welcome.", 20, click=False)
+    tap("How can I help you?", 20, click=False)
     print("Redesigned drawer, About, navigation, draft retention, send/retry and new-chat confirmation passed.")
 
 

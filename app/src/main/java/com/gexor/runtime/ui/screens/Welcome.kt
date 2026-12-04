@@ -15,7 +15,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.unit.dp
 import com.gexor.runtime.provider.Phase
 import com.gexor.runtime.provider.Role as MessageRole
 import com.gexor.runtime.ui.components.*
@@ -43,9 +42,7 @@ fun Welcome(chat: ChatState, modifier: Modifier = Modifier) {
                 Column(Modifier.align(Alignment.Center).padding(GexorSpacing.lg),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(GexorSpacing.sm)) {
-                    Brand()
-                    Text("Welcome.", style = MaterialTheme.typography.displaySmall)
-                    Text("What are we exploring today?", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("How can I help you?", style = MaterialTheme.typography.headlineSmall, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 }
             } else {
                 LazyColumn(state = list, reverseLayout = true, modifier = Modifier.fillMaxSize(),
@@ -56,10 +53,10 @@ fun Welcome(chat: ChatState, modifier: Modifier = Modifier) {
                             AssistantResponse(stream.text, if (stream.text.isNotEmpty() && !busy) ({ copy(stream.text) }) else null,
                                 if (chat.canRetry) chat::retry else null)
                             val status = when (stream.phase) {
-                                Phase.SENDING -> "Preparing demo…"
-                                Phase.STREAMING -> "Generating demo…"
+                                Phase.SENDING -> "Preparing…"
+                                Phase.STREAMING -> "Generating…"
                                 Phase.CANCELED -> "Stopped"
-                                Phase.FAILED -> "Demo failed. Retry or send another message."
+                                Phase.FAILED -> "Response failed. Retry or send another message."
                                 else -> ""
                             }
                             if (status.isNotEmpty()) Text(status,
@@ -97,7 +94,7 @@ fun Welcome(chat: ChatState, modifier: Modifier = Modifier) {
                     GexorIcon(if (busy) GexorGlyph.STOP else GexorGlyph.SEND)
                 }
             })
-        Text("Offline demo · No external AI", Modifier.align(Alignment.CenterHorizontally)
+        Text("Offline demo", Modifier.align(Alignment.CenterHorizontally)
             .padding(vertical = GexorSpacing.sm), style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
@@ -106,10 +103,6 @@ fun Welcome(chat: ChatState, modifier: Modifier = Modifier) {
 @Composable
 private fun AssistantResponse(text: String, copy: (() -> Unit)?, retry: (() -> Unit)?) {
     Column(verticalArrangement = Arrangement.spacedBy(GexorSpacing.xs)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(GexorSpacing.sm)) {
-            Icon(androidx.compose.ui.res.painterResource(com.gexor.runtime.R.drawable.brand_mark), null, Modifier.size(28.dp))
-            Text("GEXOR · Demo", style = MaterialTheme.typography.labelLarge)
-        }
         if (text.isNotEmpty()) SelectionContainer { MarkdownText(text) }
         if (copy != null || retry != null) Row {
             if (copy != null) IconButton(onClick = copy, modifier = Modifier.size(GexorSpacing.touchTarget)

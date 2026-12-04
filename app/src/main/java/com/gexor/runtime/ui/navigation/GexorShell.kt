@@ -51,9 +51,9 @@ fun GexorShell(chat: ChatState, credentials: CredentialSettings, appearance: App
         else { closeDrawer(); chat.requestNewChat() }
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {
-    val halfWidth = maxWidth / 2
+    val drawerWidth = maxWidth * 0.75f
     ModalNavigationDrawer(drawerState = drawer, scrimColor = MaterialTheme.colorScheme.scrim.copy(alpha = 0.32f), drawerContent = {
-        ModalDrawerSheet(modifier = Modifier.width(halfWidth).fillMaxHeight().semantics { contentDescription = "Navigation drawer" },
+        ModalDrawerSheet(modifier = Modifier.width(drawerWidth).fillMaxHeight().semantics { contentDescription = "Navigation drawer" },
             drawerShape = RectangleShape, drawerContainerColor = MaterialTheme.colorScheme.surface) {
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(GexorSpacing.sm),
                 verticalArrangement = Arrangement.spacedBy(GexorSpacing.sm)) {
@@ -68,13 +68,6 @@ fun GexorShell(chat: ChatState, credentials: CredentialSettings, appearance: App
                 DrawerEntry("Chat", GexorGlyph.CHAT, screen == Screen.CHAT) { visit(Screen.CHAT) }
                 Text("AI SYSTEM", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 DrawerEntry("AI integration", GexorGlyph.CPU, screen == Screen.INTEGRATION) { visit(Screen.INTEGRATION) }
-                Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.surfaceVariant) {
-                    Column(Modifier.fillMaxWidth().padding(GexorSpacing.sm)) {
-                        Text("Offline demo", style = MaterialTheme.typography.labelLarge)
-                        Text("Active provider", style = MaterialTheme.typography.labelMedium)
-                        Text("Gemini · " + credentials.status.label, style = MaterialTheme.typography.bodyMedium)
-                    }
-                }
             }
             Column(Modifier.fillMaxWidth().padding(GexorSpacing.sm)) {
                 HorizontalDivider()
@@ -89,7 +82,7 @@ fun GexorShell(chat: ChatState, credentials: CredentialSettings, appearance: App
         }
         Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
             Column(Modifier.safeDrawingPadding().imePadding()) {
-                CenterAlignedTopAppBar(title = { if (screen == Screen.CHAT) GexorWordmark() else Text(screen.title) }, windowInsets = WindowInsets(0),
+                CenterAlignedTopAppBar(title = { if (screen == Screen.CHAT) Text(if (chat.messages.isEmpty()) "New chat" else "Chat") else Text(screen.title) }, windowInsets = WindowInsets(0),
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
                     navigationIcon = {
                         IconButton(onClick = {

@@ -8,8 +8,8 @@ for attempt in {1..20}; do
     adb shell uiautomator dump /sdcard/gexor-api26.xml >/dev/null 2>&1 || continue
     ui=$(adb shell cat /sdcard/gexor-api26.xml)
     # Verify the redesigned welcome screen, actual composer, offline status and live process.
-    if grep -F 'text="Welcome."' <<< "$ui" >/dev/null &&
-       grep -F 'Offline demo · No external AI' <<< "$ui" >/dev/null &&
+    if grep -F 'text="How can I help you?"' <<< "$ui" >/dev/null &&
+       grep -F 'Offline demo' <<< "$ui" >/dev/null &&
        { grep -F 'Ask anything…' <<< "$ui" >/dev/null || grep -F 'content-desc="Message"' <<< "$ui" >/dev/null; } &&
        adb shell pidof "$pkg" >/dev/null; then
         echo 'API 26 reached the V1.0.2 welcome screen and composer.'

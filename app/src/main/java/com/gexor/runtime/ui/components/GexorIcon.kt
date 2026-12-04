@@ -37,9 +37,21 @@ fun GexorIcon(glyph: GexorGlyph, modifier: Modifier = Modifier) {
                 }
             }
             GexorGlyph.SETTINGS -> {
-                drawCircle(ink, 7*u, Offset(12*u,12*u), style = Stroke(stroke))
-                drawCircle(ink, 2.5f*u, Offset(12*u,12*u), style = Stroke(stroke))
-                line(12f,2f,12f,5f); line(12f,19f,12f,22f); line(2f,12f,5f,12f); line(19f,12f,22f,12f)
+                // Eight square-ended teeth and a central bore, using a single outlined gear path.
+                val gear = androidx.compose.ui.graphics.Path()
+                val steps = listOf(8f, 10f, 10f, 8f)
+                for (tooth in 0 until 8) {
+                    for (index in steps.indices) {
+                        val angle = (tooth * 45.0 + listOf(-22.5, -11.0, 11.0, 22.5)[index] - 90.0) * kotlin.math.PI / 180.0
+                        val r = steps[index]
+                        val x = (12f + r * kotlin.math.cos(angle).toFloat()) * u
+                        val y = (12f + r * kotlin.math.sin(angle).toFloat()) * u
+                        if (tooth == 0 && index == 0) gear.moveTo(x, y) else gear.lineTo(x, y)
+                    }
+                }
+                gear.close()
+                drawPath(gear, ink, style = Stroke(stroke, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+                drawCircle(ink, 3.2f*u, Offset(12*u,12*u), style = Stroke(stroke))
             }
             GexorGlyph.APPEARANCE -> {
                 drawCircle(ink, 5*u, Offset(12*u,12*u), style = Stroke(stroke))
