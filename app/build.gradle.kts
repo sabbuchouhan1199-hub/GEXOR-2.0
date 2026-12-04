@@ -12,7 +12,7 @@ android {
         targetSdk = 36
         versionCode = providers.gradleProperty("gexorVersionCode").orNull?.toInt() ?: 7
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionName = "1.0.0-alpha.7"
+        versionName = "1.0.0-alpha.8"
     }
     buildFeatures { compose = true }
     compileOptions {

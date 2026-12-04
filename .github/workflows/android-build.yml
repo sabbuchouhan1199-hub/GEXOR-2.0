@@ -13,6 +13,8 @@ permissions:
   contents: read
 jobs:
   build:
+    outputs:
+      distribute: ${{ steps.ready.outputs.distribute }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -92,3 +94,39 @@ jobs:
             dist/SHA256SUMS
           if-no-files-found: error
           retention-days: 14
+      - id: ready
+        run: echo "distribute=$DISTRIBUTE" >> "$GITHUB_OUTPUT"
+
+  publish:
+    needs: build
+    if: needs.build.outputs.distribute == 'true' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    concurrency:
+      group: gexor-update-publication
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: GEXOR-UPDATE-APK
+          path: dist
+      - name: Publish tested APK for the in-app updater
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          cd dist
+          sha256sum -c SHA256SUMS
+          code=$((100 + GITHUB_RUN_NUMBER))
+          tag="build-$code"
+          latest=$(gh release list --limit 100 --json tagName,isLatest --jq '.[] | select(.isLatest) | .tagName')
+          if [[ "$latest" =~ ^build-([0-9]+)$ ]] && (( BASH_REMATCH[1] > code )); then exit 0; fi
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            gh release create "$tag" --target "$GITHUB_SHA" --title "GEXOR · build $code" --notes "Signed Android update." --draft
+          fi
+          if [[ $(gh release view "$tag" --json isDraft --jq .isDraft) == true ]]; then
+            gh release upload "$tag" GEXOR-Update.apk SHA256SUMS --clobber
+            gh release edit "$tag" --draft=false --latest
+          fi

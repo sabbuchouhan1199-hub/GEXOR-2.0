@@ -1,6 +1,7 @@
 package com.gexor.runtime.ui.navigation
 
 import com.gexor.runtime.Diagnostics
+import com.gexor.runtime.updates.*
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
@@ -20,13 +21,14 @@ import com.gexor.runtime.ui.screens.*
 import kotlinx.coroutines.launch
 
 private enum class Screen(val title: String) {
-    CHAT("Welcome"), INTEGRATION("AI integration"), APPEARANCE("Appearance"), REPORT("Test report")
+    CHAT("Welcome"), INTEGRATION("AI integration"), APPEARANCE("Appearance"), REPORT("Test report"), SETTINGS("Settings")
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun GexorShell(chat: ChatState, credentials: CredentialSettings, appearance: Appearance, select: (Appearance) -> Unit) {
+fun GexorShell(chat: ChatState, credentials: CredentialSettings, appearance: Appearance, updates: AppUpdates, select: (Appearance) -> Unit) {
     var screen by rememberSaveable { mutableStateOf(Screen.CHAT) }
+    UpdateInstaller(updates)
     val drawer = rememberDrawerState(DrawerValue.Closed)
     LaunchedEffect(screen) { Diagnostics.event("screen_" + screen.name) }
     LaunchedEffect(drawer.currentValue) { Diagnostics.event("drawer_" + drawer.currentValue.name) }
@@ -39,7 +41,7 @@ fun GexorShell(chat: ChatState, credentials: CredentialSettings, appearance: App
     }
     ModalNavigationDrawer(drawerState = drawer, drawerContent = {
         ModalDrawerSheet {
-            Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp)) {
                 Brand(compact = true)
                 Spacer(Modifier.height(24.dp))
                 NavigationDrawerItem(label = { Text("New chat") }, selected = false, onClick = {
@@ -59,6 +61,8 @@ fun GexorShell(chat: ChatState, credentials: CredentialSettings, appearance: App
                 NavigationDrawerItem(label = { Text("Appearance") },
                     selected = screen == Screen.APPEARANCE, onClick = { visit(Screen.APPEARANCE) })
             }
+            NavigationDrawerItem(label = { Text("Settings") }, modifier = Modifier.padding(16.dp),
+                selected = screen == Screen.SETTINGS, onClick = { visit(Screen.SETTINGS) })
         }
     }) {
         BackHandler(drawer.isOpen || screen != Screen.CHAT) {
@@ -82,9 +86,15 @@ fun GexorShell(chat: ChatState, credentials: CredentialSettings, appearance: App
                             }
                         }
                     })
+                if (screen != Screen.SETTINGS && updates.available != null) {
+                    TextButton(onClick = { screen = Screen.SETTINGS }) {
+                        Text("Update available · View update")
+                    }
+                }
                 if (screen == Screen.CHAT) Welcome(chat, Modifier.fillMaxSize())
                 else Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp)) {
                     if (screen == Screen.INTEGRATION) Integration(credentials)
+                    else if (screen == Screen.SETTINGS) UpdateSettings(updates)
                     else if (screen == Screen.REPORT) TestReport()
                     else AppearanceSettings(appearance, select)
                 }

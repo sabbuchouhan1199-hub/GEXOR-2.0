@@ -1,6 +1,9 @@
 package com.gexor.runtime
 
 import android.os.Bundle
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -17,6 +20,8 @@ import com.gexor.runtime.ui.screens.ChatState
 import com.gexor.runtime.ui.theme.GexorTheme
 
 class MainActivity : ComponentActivity() {
+    private val updates by viewModels<com.gexor.runtime.updates.AppUpdates>()
+    private var updateChecks: kotlinx.coroutines.Job? = null
     private val chat by viewModels<ChatState>()
 
     private val credentials by viewModels<CredentialSettings>()
@@ -41,7 +46,7 @@ class MainActivity : ComponentActivity() {
                 onDispose { }
             }
             GexorTheme(dark) {
-                GexorShell(chat, credentials, appearance) {
+                GexorShell(chat, credentials, appearance, updates) {
                     Diagnostics.event("appearance_" + it.name)
                     preferences.write(it)
                     appearance = it
@@ -52,10 +57,17 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        updateChecks = lifecycleScope.launch {
+            while (true) {
+                updates.check()
+                delay(30 * 60_000L)
+            }
+        }
         Diagnostics.event("activity_start")
     }
     override fun onStop() {
         Diagnostics.event("activity_stop")
+        updateChecks?.cancel()
         super.onStop()
     }
     override fun onDestroy() {
