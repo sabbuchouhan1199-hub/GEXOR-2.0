@@ -13,3 +13,5 @@ Native Android foundation for the provider-independent GEXOR runtime vision.
 V1 documents are the active Android requirements. Historical phase/revision statements are retained for traceability; current verified status and the version policy govern ongoing work. All UI/UX changes remain V1 through 1.10.10. No credentials or personal chats in commits.
 
 Accepted foundation baseline: signed build 123 (1.0.1), automated gates passed and build-labelled physical smoke evidence received. Build 122 remains historical evidence. [Foundation acceptance and next-phase handoff](v1-docs/09-FOUNDATION-ACCEPTANCE-AND-HANDOFF.md).
+
+- [10 — V1.0.2 approved design and execution specification](v1-docs/10-V1.0.2-DESIGN-AND-EXECUTION-SPEC.md). Planning approved; implementation and release acceptance pending.
