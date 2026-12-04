@@ -1,6 +1,8 @@
 package com.gexor.runtime
 
 import android.os.Bundle
+import android.content.res.Configuration
+import android.graphics.drawable.ColorDrawable
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
@@ -33,8 +35,15 @@ class MainActivity : ComponentActivity() {
         Diagnostics.event("activity_create_orientation_" + resources.configuration.orientation)
         if (savedInstanceState == null) splash.revealWordmark()
         val preferences = AppearancePreferences(this)
+        val initialAppearance = preferences.read()
+        val initialDark = when (initialAppearance) {
+            Appearance.SYSTEM -> resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+            Appearance.LIGHT -> false
+            Appearance.DARK -> true
+        }
+        window.setBackgroundDrawable(ColorDrawable(if (initialDark) 0xFF101010.toInt() else 0xFFFAFAFA.toInt()))
         setContent {
-            var appearance by remember { mutableStateOf(preferences.read()) }
+            var appearance by remember { mutableStateOf(initialAppearance) }
             val dark = when (appearance) {
                 Appearance.SYSTEM -> isSystemInDarkTheme()
                 Appearance.LIGHT -> false
