@@ -12,8 +12,10 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.collect
 import java.util.UUID
 
-internal fun boundedCompletedTurns(turns: List<Message>, promptLength: Int): List<Message> {
-    val budget = (24000 - promptLength).coerceAtLeast(0)
+private const val CONTEXT_CHARS = 24000
+
+internal fun boundedContextTurns(turns: List<Message>, promptLength: Int): List<Message> {
+    val budget = (CONTEXT_CHARS - promptLength).coerceAtLeast(0)
     var used = 0
     var start = turns.size
     while (start >= 2) {
@@ -29,7 +31,7 @@ class ChatState(private var provider: AIProvider = OfflineProvider(), dispatcher
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
     private val session = StreamSession(scope)
     val stream = session.state
-    private var completed = emptyList<Message>()
+    private var contextTurns = emptyList<Message>()
     private var lastPrompt: Message? = null
     var draft by mutableStateOf("")
         private set
@@ -56,13 +58,25 @@ class ChatState(private var provider: AIProvider = OfflineProvider(), dispatcher
         if (previous.isNotEmpty()) messages = messages + Message(Role.ASSISTANT, previous)
         val prompt = Message(Role.USER, draft)
         val prior = lastPrompt
-        if (stream.value.phase == Phase.COMPLETED && prior != null) {
-            completed = (completed + prior + Message(Role.ASSISTANT, previous)).takeLast(18)
+        if (prior != null) {
+            val reply = when (stream.value.phase) {
+                Phase.COMPLETED -> previous
+                Phase.CANCELED -> {
+                    // Keep the stopping point even when a long visible reply exceeds the budget.
+                    val capacity = CONTEXT_CHARS - prompt.text.length - prior.text.length
+                    val tail = previous.takeLast(capacity)
+                    if (tail.firstOrNull()?.isLowSurrogate() == true) tail.drop(1) else tail
+                }
+                else -> ""
+            }
+            if (reply.isNotBlank()) {
+                contextTurns = (contextTurns + prior + Message(Role.ASSISTANT, reply)).takeLast(18)
+            }
         }
         messages = (messages + prompt).takeLast(19)
         lastPrompt = prompt
         draft = ""
-        completed = boundedCompletedTurns(completed, prompt.text.length)
+        contextTurns = boundedContextTurns(contextTurns, prompt.text.length)
         startPrompt(prompt)
     }
 
@@ -93,7 +107,7 @@ class ChatState(private var provider: AIProvider = OfflineProvider(), dispatcher
         if (previous.isNotEmpty()) messages = messages + Message(Role.ASSISTANT, previous)
         session.reset()
         lastPrompt = null
-        completed = emptyList()
+        contextTurns = emptyList()
         live = value
         provider = if (value) requireNotNull(gemini) else offline
     }
@@ -104,7 +118,7 @@ class ChatState(private var provider: AIProvider = OfflineProvider(), dispatcher
     }
 
     private fun startPrompt(prompt: Message) {
-        session.start(provider, ProviderRequest(UUID.randomUUID().toString(), if (live) GEMINI_MODEL else "offline-demo", completed + prompt), wordByWord = live) {
+        session.start(provider, ProviderRequest(UUID.randomUUID().toString(), if (live) GEMINI_MODEL else "offline-demo", contextTurns + prompt), wordByWord = live) {
             if (live) verified = true
         }
     }
@@ -117,7 +131,7 @@ class ChatState(private var provider: AIProvider = OfflineProvider(), dispatcher
         session.stop()
         session.reset()
         messages = emptyList()
-        completed = emptyList()
+        contextTurns = emptyList()
         lastPrompt = null
         draft = ""
         confirmDiscard = false

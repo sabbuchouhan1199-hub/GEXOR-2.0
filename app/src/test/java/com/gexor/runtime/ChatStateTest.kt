@@ -28,7 +28,7 @@ class ChatStateTest {
         chat.discard()
         assertEquals("", chat.draft)
     }
-    @Test fun stopThenSendExcludesPartialTurn() = verifyPartialContext(true)
+    @Test fun stopThenContinueIncludesVisibleStory() = verifyPartialContext(true)
     @Test fun errorThenSendExcludesPartialTurn() = verifyPartialContext(false)
 
     private fun verifyPartialContext(stop: Boolean) {
@@ -37,7 +37,7 @@ class ChatStateTest {
             requests.add(request.messages)
             flow {
                 if (requests.size == 2) {
-                    emit(StreamEvent.Delta("partial"))
+                    emit(StreamEvent.Delta("Chintu had ten chocolates"))
                     if (stop) awaitCancellation() else emit(StreamEvent.Failed)
                 } else {
                     emit(StreamEvent.Delta("done"))
@@ -45,18 +45,44 @@ class ChatStateTest {
                 }
             }
         }, Dispatchers.Unconfined)
-        for (prompt in listOf("first", "interrupted")) { chat.edit(prompt); chat.send() }
+        for (prompt in listOf("first", "Tell a story")) { chat.edit(prompt); chat.send() }
         if (stop) chat.stop()
-        chat.edit("next")
+        chat.edit("continue")
         chat.send()
-        assertEquals(listOf("first", "done", "next"), requests.last().map { it.text })
-        assertTrue(chat.messages.any { it.text == "partial" })
+        val expected = if (stop) listOf("first", "done", "Tell a story", "Chintu had ten chocolates", "continue")
+            else listOf("first", "done", "continue")
+        assertEquals(expected, requests.last().map { it.text })
+        assertEquals(Role.USER, requests.last().last().role)
+        assertEquals(Role.ASSISTANT, requests.last().dropLast(1).last().role)
+        assertTrue(chat.messages.any { it.text == "Chintu had ten chocolates" })
+    }
+
+    @Test fun longStoppedReplyKeepsItsEndingWithinBudget() {
+        val requests = mutableListOf<List<Message>>()
+        val visible = "x".repeat(26000) + " ending"
+        val chat = ChatState(AIProvider { request ->
+            requests.add(request.messages)
+            flow {
+                emit(StreamEvent.Delta(visible))
+                awaitCancellation()
+            }
+        }, Dispatchers.Unconfined)
+        chat.edit("Story")
+        chat.send()
+        chat.stop()
+        chat.edit("continue")
+        chat.send()
+        val context = requests.last()
+        assertEquals(listOf(Role.USER, Role.ASSISTANT, Role.USER), context.map { it.role })
+        assertEquals(visible.takeLast(24000 - "Story".length - "continue".length), context[1].text)
+        assertTrue(chat.messages.any { it.text == visible })
+        chat.stop()
     }
 
     @Test fun contextBudgetRetainsOnlyWholeRecentTurns() {
         val turns = listOf(Message(Role.USER, "x".repeat(4000)), Message(Role.ASSISTANT, "y".repeat(18000)),
             Message(Role.USER, "recent"), Message(Role.ASSISTANT, "answer"))
-        val bounded = com.gexor.runtime.ui.screens.boundedCompletedTurns(turns, 4000)
+        val bounded = com.gexor.runtime.ui.screens.boundedContextTurns(turns, 4000)
         assertEquals(listOf("recent", "answer"), bounded.map { it.text })
     }
 

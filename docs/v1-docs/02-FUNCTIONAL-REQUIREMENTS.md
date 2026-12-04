@@ -19,4 +19,4 @@ Revision 0.3 | F = V1-F prefix
 | F18 | System/light/dark monochrome preference persists. |
 F15–F17 (persistent history, rename/delete) deferred, IDs reserved.
 ## Context
-Current in-memory completed turns only, bounded by a conservative model-specific policy to verify at P3; include current input once; incomplete/failed responses excluded from future context. No persistent history or automatic retry. No background service guarantee. Provider test, if included, is explicit and may consume quota.
+Include the current input once, along with bounded recent turns in this provider session. After the user presses Stop, include the original prompt and visible reply in the next turn. For a long stopped reply, keep its ending within the context budget. Failed or empty replies are excluded. No persistent history or automatic retry. No background service guarantee. Provider test, if included, is explicit and may consume quota.
