@@ -11,6 +11,10 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.foundation.shape.RectangleShape
+import androidx.compose.ui.text.style.TextAlign
+import com.gexor.runtime.ui.theme.GexorSpacing
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 import com.gexor.runtime.data.preferences.Appearance
@@ -19,13 +23,17 @@ import com.gexor.runtime.ui.screens.*
 import kotlinx.coroutines.launch
 
 private enum class Screen(val title: String) {
-    CHAT("Welcome"), INTEGRATION("AI integration"), APPEARANCE("Appearance"), REPORT("Test report"), SETTINGS("Settings")
+    CHAT("Welcome"), INTEGRATION("AI integration"), APPEARANCE("Appearance"), REPORT("Diagnostics"), SETTINGS("Settings"), UPDATES("App updates")
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GexorShell(chat: ChatState, credentials: CredentialSettings, appearance: Appearance, updates: AppUpdates, select: (Appearance) -> Unit) {
     var screen by rememberSaveable { mutableStateOf(Screen.CHAT) }
+    var fromSettings by rememberSaveable { mutableStateOf(false) }
+    val context = LocalContext.current
+    @Suppress("DEPRECATION")
+    val version = remember(context) { context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty() }
     UpdateInstaller(updates)
     val drawer = rememberDrawerState(DrawerValue.Closed)
     LaunchedEffect(screen) { Diagnostics.event("screen_" + screen.name) }
@@ -33,7 +41,8 @@ fun GexorShell(chat: ChatState, credentials: CredentialSettings, appearance: App
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
     fun closeDrawer() { scope.launch { drawer.close() } }
-    fun visit(destination: Screen) {
+    fun visit(destination: Screen, settingsParent: Boolean = false) {
+        fromSettings = settingsParent
         screen = destination
         closeDrawer()
     }
@@ -42,30 +51,40 @@ fun GexorShell(chat: ChatState, credentials: CredentialSettings, appearance: App
         if (!chat.hasContent) visit(Screen.CHAT)
         else { closeDrawer(); chat.requestNewChat() }
     }
-    ModalNavigationDrawer(drawerState = drawer, drawerContent = {
-        ModalDrawerSheet {
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp)) {
-                Brand(compact = true)
-                Spacer(Modifier.height(24.dp))
-                NavigationDrawerItem(label = { Text("New chat") }, selected = false, onClick = { newChat() })
-                NavigationDrawerItem(label = { Text("AI integration") },
-                    selected = screen == Screen.INTEGRATION, onClick = { visit(Screen.INTEGRATION) })
-                Text("Gemini · ${credentials.status.label}\nActive provider · Offline demo",
-                    Modifier.padding(start = 16.dp, end = 12.dp, bottom = 16.dp),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodySmall)
-                NavigationDrawerItem(label = { Text("Test report") },
-                    selected = screen == Screen.REPORT, onClick = { visit(Screen.REPORT) })
-                HorizontalDivider()
-                NavigationDrawerItem(label = { Text("Appearance") },
-                    selected = screen == Screen.APPEARANCE, onClick = { visit(Screen.APPEARANCE) })
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+    val halfWidth = maxWidth / 2
+    ModalNavigationDrawer(drawerState = drawer, scrimColor = MaterialTheme.colorScheme.scrim.copy(alpha = 0.32f), drawerContent = {
+        ModalDrawerSheet(modifier = Modifier.width(halfWidth).fillMaxHeight().semantics { contentDescription = "Navigation drawer" },
+            drawerShape = RectangleShape, drawerContainerColor = MaterialTheme.colorScheme.surface) {
+            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(GexorSpacing.sm),
+                verticalArrangement = Arrangement.spacedBy(GexorSpacing.sm)) {
+                GexorWordmark(Modifier.align(androidx.compose.ui.Alignment.CenterHorizontally).padding(vertical = GexorSpacing.lg))
+                Button(onClick = { newChat() }, modifier = Modifier.fillMaxWidth().heightIn(min = GexorSpacing.touchTarget),
+                    contentPadding = PaddingValues(GexorSpacing.sm)) {
+                    Text("New chat", textAlign = TextAlign.Center)
+                }
+                Text("WORKSPACE", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                DrawerEntry("Chat", screen == Screen.CHAT) { visit(Screen.CHAT) }
+                Text("AI SYSTEM", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                DrawerEntry("AI integration", screen == Screen.INTEGRATION) { visit(Screen.INTEGRATION) }
+                Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.surfaceVariant) {
+                    Column(Modifier.fillMaxWidth().padding(GexorSpacing.sm)) {
+                        Text("Offline demo", style = MaterialTheme.typography.labelLarge)
+                        Text("Active provider", style = MaterialTheme.typography.labelMedium)
+                        Text("Gemini · " + credentials.status.label, style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
             }
-            NavigationDrawerItem(label = { Text("Settings") }, modifier = Modifier.padding(16.dp),
-                selected = screen == Screen.SETTINGS, onClick = { visit(Screen.SETTINGS) })
+            Column(Modifier.fillMaxWidth().padding(GexorSpacing.sm)) {
+                HorizontalDivider()
+                DrawerEntry("Settings", screen == Screen.SETTINGS || fromSettings) { visit(Screen.SETTINGS) }
+                Text("V" + version, Modifier.fillMaxWidth().padding(GexorSpacing.xs), textAlign = TextAlign.Center,
+                    style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
     }) {
         BackHandler(drawer.isOpen || screen != Screen.CHAT) {
-            if (drawer.isOpen) closeDrawer() else screen = Screen.CHAT
+            if (drawer.isOpen) closeDrawer() else if (fromSettings) visit(Screen.SETTINGS) else visit(Screen.CHAT)
         }
         Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
             Column(Modifier.safeDrawingPadding().imePadding()) {
@@ -82,7 +101,7 @@ fun GexorShell(chat: ChatState, credentials: CredentialSettings, appearance: App
                         if (screen == Screen.CHAT) IconButton(onClick = { newChat() },
                             modifier = Modifier.semantics { contentDescription = "New chat" }) { GexorIcon(GexorGlyph.NEW_CHAT) }
                     })
-                if (screen != Screen.SETTINGS && updates.available != null) {
+                if (screen != Screen.UPDATES && updates.available != null) {
                     TextButton(onClick = updates::download, enabled = !updates.checking && !updates.downloading && updates.installFile == null) {
                         Text(if (updates.downloading) "Downloading update…" else "Update available · Update now")
                     }
@@ -90,17 +109,35 @@ fun GexorShell(chat: ChatState, credentials: CredentialSettings, appearance: App
                 if (screen == Screen.CHAT) Welcome(chat, Modifier.fillMaxSize())
                 else Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp)) {
                     if (screen == Screen.INTEGRATION) Integration(credentials)
-                    else if (screen == Screen.SETTINGS) UpdateSettings(updates)
+                    else if (screen == Screen.UPDATES) UpdateSettings(updates)
+                    else if (screen == Screen.SETTINGS) {
+                        TextButton(onClick = { visit(Screen.APPEARANCE, true) }) { Text("Appearance") }
+                        TextButton(onClick = { visit(Screen.INTEGRATION, true) }) { Text("AI integration") }
+                        TextButton(onClick = { visit(Screen.UPDATES, true) }) { Text("App updates") }
+                        TextButton(onClick = { visit(Screen.REPORT, true) }) { Text("Diagnostics") }
+                    }
                     else if (screen == Screen.REPORT) TestReport()
                     else AppearanceSettings(appearance, select)
                 }
             }
         }
     }
+    }
     if (chat.confirmDiscard) {
         AlertDialog(onDismissRequest = chat::keepDraft, title = { Text("Discard this chat?") },
             text = { Text("Starting a new chat clears temporary messages and the draft.") },
-            confirmButton = { TextButton(onClick = { chat.discard(); screen = Screen.CHAT }) { Text("Discard") } },
+            confirmButton = { TextButton(onClick = { chat.discard(); visit(Screen.CHAT) }) { Text("Discard") } },
             dismissButton = { TextButton(onClick = chat::keepDraft) { Text("Keep chat") } })
+    }
+}
+
+@Composable
+private fun DrawerEntry(label: String, selected: Boolean, action: () -> Unit) {
+    Surface(onClick = action, modifier = Modifier.fillMaxWidth().heightIn(min = GexorSpacing.touchTarget)
+        .semantics { this.selected = selected }, shape = MaterialTheme.shapes.small,
+        color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface) {
+        Box(Modifier.padding(GexorSpacing.sm), contentAlignment = androidx.compose.ui.Alignment.CenterStart) {
+            Text(label, style = MaterialTheme.typography.bodyMedium)
+        }
     }
 }

@@ -33,6 +33,15 @@ def tap(label, timeout, attribute="text", click=True):
                          repr([n.get("text") for n in root.iter("node") if n.get("text")]))
 
 
+def open_settings_page(old_label, new_label):
+    tap("Open navigation menu", 20, "content-desc")
+    try:
+        tap(old_label, 5)
+    except AssertionError:
+        tap("Settings", 20)
+        tap(new_label, 20)
+
+
 def test_live_update():
     shell("appops", "set", PACKAGE, "REQUEST_INSTALL_PACKAGES", "allow")
     shell("am", "start", "-W", "-n", PACKAGE + "/.MainActivity")
@@ -42,6 +51,10 @@ def test_live_update():
         # A failed automatic request remains visible in Settings; exercise the real manual retry.
         tap("Open navigation menu", 20, "content-desc")
         tap("Settings", 20)
+        try:
+            tap("App updates", 5)
+        except AssertionError:
+            pass  # Older published releases expose update controls directly.
         tap("Check for updates", 30)
         try:
             tap("Update now", 90)
@@ -71,11 +84,9 @@ def seed_upgrade_settings():
     shell("svc", "wifi", "disable")
     shell("svc", "data", "disable")
     shell("am", "start", "-W", "-n", PACKAGE + "/.MainActivity")
-    tap("Open navigation menu", 20, "content-desc")
-    tap("Appearance", 20)
+    open_settings_page("Appearance", "Appearance")
     tap("Dark", 20)
-    tap("Open navigation menu", 20, "content-desc")
-    tap("Test report", 20)
+    open_settings_page("Test report", "Diagnostics")
     tap("GitHub token", 25)
     shell("input", "text", "gexor-instrumentation-only")
     shell("input", "keyevent", "4")
@@ -93,8 +104,7 @@ def verify_saved_credentials():
     # Network remains disabled. Never send fixture tokens to GitHub.
     shell("am", "force-stop", PACKAGE)
     shell("am", "start", "-W", "-n", PACKAGE + "/.MainActivity")
-    tap("Open navigation menu", 20, "content-desc")
-    tap("Test report", 20)
+    open_settings_page("Test report", "Diagnostics")
     tap("GitHub token saved on device · Sync enabled", 25, click=False)
     tap("Retry saved connection", 25, click=False)
     tap("Open navigation menu", 20, "content-desc")
