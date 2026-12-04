@@ -1,0 +1,41 @@
+name: V1 code audit
+on:
+  push:
+    branches: [audit/v1-build-116]
+permissions:
+  contents: read
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 017353a34113835b64b0ef3ecd720888c6000bb2
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+      - uses: android-actions/setup-android@v3
+      - run: sdkmanager "platforms;android-36" "build-tools;35.0.0"
+      - run: gradle --no-daemon --continue --warning-mode all :app:lintDebug :app:lintRelease :app:testDebugUnitTest
+      - if: always()
+        run: |
+          python3 - <<'PY'
+          import pathlib, collections, xml.etree.ElementTree as ET
+          for path in sorted(pathlib.Path('app/build/reports').glob('lint-results-*.xml')):
+              issues = ET.parse(path).getroot().findall('issue')
+              print(path, collections.Counter(x.get('severity') for x in issues))
+              for (code, severity), count in collections.Counter((x.get('id'), x.get('severity')) for x in issues).most_common():
+                  x = next(x for x in issues if x.get('id') == code)
+                  loc = x.find('location')
+                  print('AUDIT', severity, code, count, loc.get('file'), loc.get('line'), x.get('message'))
+          PY
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-lint
+          path: app/build/reports/lint-results-*
