@@ -20,6 +20,8 @@ private const val maxBytes = 128L * 1024 * 1024
 
 data class UpdateRelease(val build: Long, val url: String, val digest: String, val size: Long)
 
+internal fun cacheIsFresh(age: Long) = age in 0L until 30 * 60_000L
+
 internal fun parseRelease(json: JSONObject): UpdateRelease {
     val tag = json.getString("tag_name")
     require(tag.matches(Regex("build-[1-9][0-9]*")))
@@ -59,6 +61,24 @@ class AppUpdates(private val app: Application) : AndroidViewModel(app) {
         useCaches = false
     }
 
+    private val cache = app.getSharedPreferences("update-checks", 0)
+    fun checkAutomatically() {
+        val age = System.currentTimeMillis() - cache.getLong("checkedAt", 0)
+        if (cacheIsFresh(age)) {
+            val cached = runCatching { parseRelease(JSONObject(cache.getString("release", "")!!)) }.getOrNull()
+            if (cached != null) {
+                if (!checking && !downloading && installFile == null) showRelease(cached)
+                return
+            }
+        }
+        check()
+    }
+
+    private fun showRelease(release: UpdateRelease) {
+        available = release.takeIf { it.build > installed }
+        status = if (available == null) "Up to date" else "Update available · build " + release.build
+    }
+
     fun check() {
         if (checking || downloading || installFile != null) return
         checking = true
@@ -68,11 +88,13 @@ class AppUpdates(private val app: Application) : AndroidViewModel(app) {
                 val release = withContext(Dispatchers.IO) {
                     val http = connection("https://api.github.com/repos/$repo/releases/latest")
                     try {
-                        parseRelease(JSONObject(http.inputStream.bufferedReader().use { it.readText() }))
+                        val json = http.inputStream.bufferedReader().use { it.readText() }
+                        parseRelease(JSONObject(json)).also {
+                            cache.edit().putString("release", json).putLong("checkedAt", System.currentTimeMillis()).apply()
+                        }
                     } finally { http.disconnect() }
                 }
-                available = release.takeIf { it.build > installed }
-                status = if (available == null) "Up to date" else "Update available · build " + release.build
+                showRelease(release)
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) { status = "Could not check for updates. Try again." }
             finally { checking = false }

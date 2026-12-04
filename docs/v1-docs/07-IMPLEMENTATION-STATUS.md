@@ -83,3 +83,13 @@ P3 first CI attempt (run 47197188853) failed Kotlin compilation in Welcome.kt: C
 ### P3 offline device acceptance — 2026-12-04
 
 The OPPO A54 recording shows a streamed demo reply reaching completion, Discard clearing the conversation, and a successful reply in the fresh chat. The founder separately confirmed that Stop halted an in-progress reply and Keep chat preserved existing messages. The P3 offline device check passed.
+
+## V1 baseline and V1.1 reliability
+
+Build 116 (1.0.0-alpha.8) is the founder-tested offline V1 baseline. Founder reported smooth operation on OPPO A54. Diagnostics sync was observed in the private repository. Signed APKs use the existing device-update identity. The updater performs automatic and manual release checks, verifies size, checksum, package, build and signing certificate, and hands installation to Android. Chat is still an offline demo. Network access supports updates and optional diagnostics.
+
+V1.1 keeps temporary chat and sends only completed turns plus the current prompt to the provider. It queues diagnostic events on a background writer, rotates segments at about 32 KiB and batches the first scheduled upload for two minutes (actual timing depends on Android). Sealed segments use stable remote filenames and are removed after acknowledgement or verified identical replay. Build 116 journals reuse the persisted byte cursor and in-flight boundary before cleanup. Disconnected or offline events remain local until sync succeeds; extended offline storage depends on available phone space.
+
+Expired credentials or missing repository access pause uploads until Reconnect. Disconnect cancels the report jobs. Successful update checks cache release metadata for 30 minutes; manual checks bypass the interval. Backup and transfer exclusions cover app data on Android 12+. Release CI runs debug/release lint, JVM and Android tests, an API 26 launch smoke test and an Android 11 signed upgrade with pending data, theme and report settings.
+
+Physical V1.1 acceptance requires the owner to update the installed OPPO build, check retained theme and connection, test offline/relaunch and confirm new events arrive after reconnect. The V1 device result applies to build 116.

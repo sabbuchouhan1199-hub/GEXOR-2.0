@@ -12,7 +12,7 @@ def shell(*args):
     return subprocess.check_output(["adb", "shell", *args], text=True)
 
 
-def tap(label, timeout):
+def tap(label, timeout, attribute="text"):
     deadline = time.monotonic() + timeout
     root = ET.Element("hierarchy")
     while time.monotonic() < deadline:
@@ -22,7 +22,7 @@ def tap(label, timeout):
         except ET.ParseError:
             continue
         for node in root.iter("node"):
-            if node.get("text", "").casefold() not in label.casefold().split("|"):
+            if node.get(attribute, "").casefold() not in label.casefold().split("|"):
                 continue
             left, top, right, bottom = map(int, re.findall(r"\d+", node.get("bounds", "")))
             shell("input", "tap", str((left + right) // 2), str((top + bottom) // 2))
@@ -32,15 +32,36 @@ def tap(label, timeout):
                          repr([n.get("text") for n in root.iter("node") if n.get("text")]))
 
 
-shell("appops", "set", PACKAGE, "REQUEST_INSTALL_PACKAGES", "allow")
-shell("am", "start", "-W", "-n", PACKAGE + "/.MainActivity")
-tap("Update available · Update now", 80)
-# AOSP labels the final confirmation Install even when replacing an existing application.
-tap("Install|Update", 100)
-for attempt in range(30):
-    if "versionCode=" + sys.argv[1] + " " in shell("dumpsys", "package", PACKAGE):
-        print("In-app download and Android installation verified for build", sys.argv[1])
-        break
-    time.sleep(1)
-else:
-    raise AssertionError("Android did not install the expected release")
+def test_live_update():
+    shell("appops", "set", PACKAGE, "REQUEST_INSTALL_PACKAGES", "allow")
+    shell("am", "start", "-W", "-n", PACKAGE + "/.MainActivity")
+    tap("Update available · Update now", 80)
+    # AOSP labels the final confirmation Install even when replacing an existing application.
+    tap("Install|Update", 100)
+    for attempt in range(30):
+        if "versionCode=" + sys.argv[1] + " " in shell("dumpsys", "package", PACKAGE):
+            print("In-app download and Android installation verified for build", sys.argv[1])
+            break
+        time.sleep(1)
+    else:
+        raise AssertionError("Android did not install the expected release")
+
+def seed_upgrade_settings():
+    shell("svc", "wifi", "disable")
+    shell("svc", "data", "disable")
+    shell("am", "start", "-W", "-n", PACKAGE + "/.MainActivity")
+    tap("Open navigation menu", 20, "content-desc")
+    tap("Appearance", 20)
+    tap("Dark", 20)
+    tap("Open navigation menu", 20, "content-desc")
+    tap("Test report", 20)
+    tap("GitHub token", 25)
+    shell("input", "text", "gexor-instrumentation-only")
+    shell("input", "keyevent", "4")
+    tap("Enable automatic sync", 25)
+
+if __name__ == "__main__":
+    if sys.argv[1] == "seed":
+        seed_upgrade_settings()
+    else:
+        test_live_update()

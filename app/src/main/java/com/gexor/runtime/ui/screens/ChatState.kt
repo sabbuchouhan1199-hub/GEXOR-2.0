@@ -12,11 +12,12 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.collect
 import java.util.UUID
 
-class ChatState : ViewModel() {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+class ChatState(private val provider: AIProvider = OfflineProvider(), dispatcher: CoroutineDispatcher = Dispatchers.Main.immediate) : ViewModel() {
+    private val scope = CoroutineScope(SupervisorJob() + dispatcher)
     private val session = StreamSession(scope)
     val stream = session.state
-    private val provider = OfflineProvider()
+    private var completed = emptyList<Message>()
+    private var lastPrompt: Message? = null
     var draft by mutableStateOf("")
         private set
     var messages by mutableStateOf<List<Message>>(emptyList())
@@ -39,9 +40,15 @@ class ChatState : ViewModel() {
         Diagnostics.event("send")
         val previous = stream.value.text
         if (previous.isNotEmpty()) messages = messages + Message(Role.ASSISTANT, previous)
-        messages = (messages + Message(Role.USER, draft)).takeLast(19)
+        val prompt = Message(Role.USER, draft)
+        val prior = lastPrompt
+        if (stream.value.phase == Phase.COMPLETED && prior != null) {
+            completed = (completed + prior + Message(Role.ASSISTANT, previous)).takeLast(18)
+        }
+        messages = (messages + prompt).takeLast(19)
+        lastPrompt = prompt
         draft = ""
-        session.start(provider, ProviderRequest(UUID.randomUUID().toString(), "offline-demo", messages.takeLast(19)))
+        session.start(provider, ProviderRequest(UUID.randomUUID().toString(), "offline-demo", completed + prompt))
     }
 
     fun stop() { Diagnostics.event("stop"); session.stop() }
@@ -52,6 +59,8 @@ class ChatState : ViewModel() {
         session.stop()
         session.reset()
         messages = emptyList()
+        completed = emptyList()
+        lastPrompt = null
         draft = ""
         confirmDiscard = false
     }

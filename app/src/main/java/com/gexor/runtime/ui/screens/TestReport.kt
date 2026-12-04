@@ -7,7 +7,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import com.gexor.runtime.ReportSync
-import com.gexor.runtime.data.credentials.CredentialStore
 import kotlinx.coroutines.*
 
 @Composable
@@ -21,6 +20,7 @@ fun TestReport() {
     var status by remember { mutableStateOf(prefs.getString("status", "") ?: "") }
     DisposableEffect(prefs) {
         val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == "enabled") enabled = prefs.getBoolean("enabled", false)
             if (key == "status") status = prefs.getString(key, "") ?: ""
         }
         prefs.registerOnSharedPreferenceChangeListener(listener)
@@ -49,19 +49,20 @@ fun TestReport() {
         scope.launch {
             try {
                 withContext(Dispatchers.IO) {
-                    CredentialStore(context, diagnostics = true).save(value)
-                    check(prefs.edit().putBoolean("enabled", true).putString("status", "Waiting for sync").commit())
-                    ReportSync.schedule(context)
+                    ReportSync.connect(context, value)
                 }
                 enabled = true
             } catch (_: Exception) { status = "Could not enable sync." }
             finally { busy = false }
         }
-    }) { Text(if (enabled) "Update connection" else "Enable automatic sync") }
+    }) { Text(if (prefs.getBoolean("reconnect", false)) "Reconnect" else if (enabled) "Update connection" else "Enable automatic sync") }
     if (enabled) TextButton(enabled = !busy, onClick = {
-        prefs.edit().putBoolean("enabled", false).putString("status", "Disconnected").apply()
-        enabled = false
-        CredentialStore(context, diagnostics = true).remove()
+        busy = true
+        scope.launch {
+            try { withContext(Dispatchers.IO) { ReportSync.disconnect(context) } }
+            catch (_: Exception) { status = "Could not finish disconnecting. Check local storage and retry." }
+            finally { busy = false }
+        }
     }) { Text("Disconnect") }
     Text(status)
 }

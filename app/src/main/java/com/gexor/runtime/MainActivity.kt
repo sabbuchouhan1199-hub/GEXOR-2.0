@@ -59,7 +59,7 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         updateChecks = lifecycleScope.launch {
             while (true) {
-                updates.check()
+                updates.checkAutomatically()
                 delay(30 * 60_000L)
             }
         }

@@ -2,7 +2,8 @@ package com.gexor.runtime
 
 import com.gexor.runtime.ui.screens.ChatState
 import com.gexor.runtime.provider.*
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.toList
 import org.junit.Assert.*
 import org.junit.Test
@@ -27,6 +28,31 @@ class ChatStateTest {
         chat.discard()
         assertEquals("", chat.draft)
     }
+    @Test fun stopThenSendExcludesPartialTurn() = verifyPartialContext(true)
+    @Test fun errorThenSendExcludesPartialTurn() = verifyPartialContext(false)
+
+    private fun verifyPartialContext(stop: Boolean) {
+        val requests = mutableListOf<List<Message>>()
+        val chat = ChatState(AIProvider { request ->
+            requests.add(request.messages)
+            flow {
+                if (requests.size == 2) {
+                    emit(StreamEvent.Delta("partial"))
+                    if (stop) awaitCancellation() else emit(StreamEvent.Failed)
+                } else {
+                    emit(StreamEvent.Delta("done"))
+                    emit(StreamEvent.Completed)
+                }
+            }
+        }, Dispatchers.Unconfined)
+        for (prompt in listOf("first", "interrupted")) { chat.edit(prompt); chat.send() }
+        if (stop) chat.stop()
+        chat.edit("next")
+        chat.send()
+        assertEquals(listOf("first", "done", "next"), requests.last().map { it.text })
+        assertTrue(chat.messages.any { it.text == "partial" })
+    }
+
     @Test fun offlineProviderEmitsDeltasAndCompletion() = runBlocking {
         val events = OfflineProvider().stream(ProviderRequest("test", "offline-demo", listOf(Message(Role.USER,"hello")))).toList()
         assertTrue(events.dropLast(1).all { it is StreamEvent.Delta })

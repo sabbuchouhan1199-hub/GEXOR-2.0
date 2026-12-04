@@ -16,6 +16,7 @@ import java.io.File
 import java.io.RandomAccessFile
 import java.net.URL
 import java.util.UUID
+import android.content.SharedPreferences
 import javax.net.ssl.HttpsURLConnection
 
 object ReportSync {
@@ -23,21 +24,47 @@ object ReportSync {
     private const val jobId = 40461
     private const val periodicId = 40462
     private val uploads = Mutex()
+    private var generation = 0L
+    private var active: HttpsURLConnection? = null
     fun prefs(context: Context) = context.getSharedPreferences("report-sync", Context.MODE_PRIVATE)
-    fun schedule(context: Context) {
-        if (!prefs(context).getBoolean("enabled", false)) return
+    @Synchronized fun connect(context: Context, value: String) {
+        CredentialStore(context, diagnostics = true).save(value)
+        generation++
+        active?.disconnect()
+        check(prefs(context).edit().putBoolean("enabled", true).putBoolean("reconnect", false)
+            .putString("status", "Waiting for sync").commit())
+        schedule(context)
+    }
+    private fun cancelJobs(context: Context) {
+        context.getSystemService(JobScheduler::class.java).apply { cancel(jobId); cancel(periodicId) }
+    }
+    @Synchronized fun disconnect(context: Context) {
+        generation++
+        check(prefs(context).edit().putBoolean("enabled", false).putBoolean("reconnect", false)
+            .putString("status", "Disconnected").commit())
+        cancelJobs(context)
+        active?.disconnect()
+        CredentialStore(context, diagnostics = true).remove()
+    }
+    @Synchronized fun schedule(context: Context) {
+        if (!prefs(context).getBoolean("enabled", false) || prefs(context).getBoolean("reconnect", false)) return
         val scheduler = context.getSystemService(JobScheduler::class.java)
         val service = ComponentName(context, ReportJob::class.java)
         fun job(id: Int) = JobInfo.Builder(id, service).setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
         if (scheduler.getPendingJob(periodicId) == null)
             scheduler.schedule(job(periodicId).setPeriodic(15 * 60_000L).setPersisted(true).build())
         if (scheduler.getPendingJob(jobId) == null)
-            scheduler.schedule(job(jobId).setMinimumLatency(15_000L).build())
+            scheduler.schedule(job(jobId).setMinimumLatency(120_000L).build())
     }
 
-    private class HttpFailure(val status: Int) : Exception()
-    private fun request(path: String, token: String, body: JSONObject? = null): JSONObject {
+    internal class HttpFailure(val status: Int, val rateLimited: Boolean = false) : Exception()
+    internal fun needsReconnect(error: HttpFailure) = !error.rateLimited && error.status in listOf(401, 403, 404)
+    private fun request(epoch: Long, path: String, token: String, body: JSONObject? = null): JSONObject {
         val connection = URL(api + path).openConnection() as HttpsURLConnection
+        synchronized(this) {
+            if (generation != epoch) throw CancellationException("Connection changed")
+            active = connection
+        }
         try {
             connection.instanceFollowRedirects = false
             connection.connectTimeout = 15000
@@ -51,55 +78,97 @@ object ReportSync {
                 connection.outputStream.use { it.write(body.toString().toByteArray()) }
             }
             val code = connection.responseCode
-            if (code !in 200..299) throw HttpFailure(code)
+            if (code !in 200..299) {
+                val limited = code == 429 || connection.getHeaderField("Retry-After") != null ||
+                    connection.getHeaderField("X-RateLimit-Remaining") == "0" ||
+                    (code == 403 && connection.errorStream?.bufferedReader()?.use { it.readText() }?.contains("rate limit", true) == true)
+                throw HttpFailure(code, limited)
+            }
             return JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
-        } finally { connection.disconnect() }
+        } finally {
+            connection.disconnect()
+            synchronized(this) { if (active === connection) active = null }
+        }
     }
 
-    suspend fun upload(context: Context) = uploads.withLock {
-        val prefs = prefs(context)
-        if (!prefs.getBoolean("enabled", false)) return@withLock
-        CredentialStore(context, diagnostics = true).withValue { bytes ->
-            val token = String(requireNotNull(bytes), Charsets.UTF_8)
-            check(request("", token).getBoolean("private")) { "Repository must be private" }
-            val install = prefs.getString("install", null) ?: UUID.randomUUID().toString().also {
-                check(prefs.edit().putString("install", it).commit())
+    internal fun drainLegacy(file: File, prefs: SharedPreferences, send: (String, ByteArray) -> Unit) {
+        if (!file.exists()) return
+        RandomAccessFile(file, "r").use { input ->
+            val limit = input.length()
+            var offset = prefs.getLong("offset", 0)
+            require(offset in 0..limit)
+            while (offset < limit) {
+                val end = prefs.getLong("pendingEnd", 0).takeIf { it > offset } ?: run {
+                    var boundary = minOf(limit, offset + 32768)
+                    input.seek(boundary)
+                    while (boundary < limit) {
+                        boundary++
+                        if (input.read() == 10) break
+                    }
+                    check(prefs.edit().putLong("pendingEnd", boundary).commit())
+                    boundary
+                }
+                require(end <= limit)
+                input.seek(offset)
+                val bytes = ByteArray((end - offset).toInt())
+                input.readFully(bytes)
+                send(offset.toString().padStart(12, '0') + ".txt", bytes)
+                check(prefs.edit().putLong("offset", end).remove("pendingEnd").commit())
+                offset = end
             }
-            val file = File(context.noBackupFilesDir, "p4-events.txt")
-            if (!file.exists()) return@withValue
-            RandomAccessFile(file, "r").use { input ->
-                // Freeze each batch boundary before sending. A retry uses the identical path and bytes.
-                var offset = prefs.getLong("offset", 0)
-                val limit = synchronized(Diagnostics) { input.length() }
-                while (offset < limit && prefs.getBoolean("enabled", false)) {
-                    val end = prefs.getLong("pendingEnd", 0).takeIf { it > offset }
-                        ?: run {
-                            var boundary = minOf(limit, offset + 32768)
-                            if (boundary < limit) {
-                                input.seek(boundary)
-                                while (boundary < limit && input.read() != 10) boundary++
-                                if (boundary < limit) boundary++
-                            }
-                            check(prefs.edit().putLong("pendingEnd", boundary).commit())
-                            boundary
-                        }
-                    val batch = ByteArray((end - offset).toInt())
-                    input.seek(offset)
-                    input.readFully(batch)
-                    val path = "/contents/reports/" + install + "/" + offset.toString().padStart(12, '0') + ".txt"
-                    val payload = JSONObject().put("message", "Save P4 device events")
+        }
+        check(file.delete())
+    }
+
+    suspend fun upload(context: Context): Boolean = upload(context, ::request)
+
+    internal suspend fun upload(context: Context, exchange: (Long, String, String, JSONObject?) -> JSONObject): Boolean = uploads.withLock {
+        val prefs = prefs(context)
+        val epoch = synchronized(this) {
+            if (!prefs.getBoolean("enabled", false) || prefs.getBoolean("reconnect", false)) return@withLock false
+            generation
+        }
+        val job = currentCoroutineContext().job
+        try {
+            CredentialStore(context, diagnostics = true).withValue { bytes ->
+                val token = bytes?.toString(Charsets.UTF_8) ?: throw HttpFailure(401)
+                if (!exchange(epoch, "", token, null).getBoolean("private")) throw HttpFailure(403)
+                val install = prefs.getString("install", null) ?: UUID.randomUUID().toString().also {
+                    check(prefs.edit().putString("install", it).commit())
+                }
+                var sent = false
+                fun send(name: String, batch: ByteArray) {
+                    job.ensureActive()
+                    val path = "/contents/reports/" + install + "/" + name
+                    val payload = JSONObject().put("message", "Save device events")
                         .put("content", Base64.encodeToString(batch, Base64.NO_WRAP))
-                    try {
-                        request(path, token, payload)
-                    } catch (error: HttpFailure) {
-                        if (error.status != 422 && error.status != 409) throw error
-                        val existing = request(path, token).getString("content")
+                    try { exchange(epoch, path, token, payload) }
+                    catch (e: HttpFailure) {
+                        if (e.status != 422 && e.status != 409) throw e
+                        val existing = exchange(epoch, path, token, null).getString("content")
                         check(Base64.decode(existing, Base64.DEFAULT).contentEquals(batch))
                     }
-                    check(prefs.edit().putLong("offset", end).remove("pendingEnd")
-                        .putString("status", "Last synced " + java.time.Instant.now()).commit())
-                    offset = end
+                    sent = true
                 }
+                drainLegacy(File(context.noBackupFilesDir, "p4-events.txt"), prefs, ::send)
+                Diagnostics.queue(context).drain(::send)
+                synchronized(this) {
+                    if (sent && epoch == generation) prefs.edit().putString("status", "Last synced " + java.time.Instant.now()).apply()
+                }
+            }
+            false
+        } catch (cancel: CancellationException) {
+            job.ensureActive()
+            false
+        } catch (e: Exception) {
+            synchronized(this) {
+                if (epoch != generation) return@withLock false
+                val reconnect = e is HttpFailure && needsReconnect(e)
+                prefs.edit().putBoolean("reconnect", reconnect).putString("status",
+                    if (reconnect) "Reconnect: check token and private repository access."
+                    else "Upload pending. Will retry automatically.").apply()
+                if (reconnect) cancelJobs(context)
+                !reconnect
             }
         }
     }
@@ -109,15 +178,7 @@ class ReportJob : JobService() {
     private val tasks = mutableMapOf<Int, Job>()
     override fun onStartJob(params: JobParameters): Boolean {
         tasks[params.jobId] = CoroutineScope(Dispatchers.Main).launch {
-            val retry = try {
-                withContext(Dispatchers.IO) { ReportSync.upload(applicationContext) }
-                false
-            } catch (c: CancellationException) { throw c }
-            catch (_: Exception) {
-                ReportSync.prefs(applicationContext).edit().putString("status",
-                    "Sync pending. Check connection, token expiry and repository access.").apply()
-                true
-            }
+            val retry = withContext(Dispatchers.IO) { ReportSync.upload(applicationContext) }
             tasks.remove(params.jobId)
             jobFinished(params, retry)
         }
@@ -125,6 +186,7 @@ class ReportJob : JobService() {
     }
     override fun onStopJob(params: JobParameters): Boolean {
         tasks.remove(params.jobId)?.cancel()
-        return true
+        val prefs = ReportSync.prefs(this)
+        return prefs.getBoolean("enabled", false) && !prefs.getBoolean("reconnect", false)
     }
 }

@@ -1,0 +1,109 @@
+package com.gexor.runtime
+
+import android.app.job.JobScheduler
+import android.content.Context
+import android.util.Base64
+import androidx.test.platform.app.InstrumentationRegistry
+import com.gexor.runtime.data.credentials.CredentialStore
+import com.gexor.runtime.updates.cacheIsFresh
+import kotlinx.coroutines.*
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.After
+import org.junit.Test
+import java.io.File
+import java.io.IOException
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+
+class ReportSyncTest {
+    private val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+    private val prefs = ReportSync.prefs(ctx)
+    private val dir = File(ctx.noBackupFilesDir, "event-queue")
+    private val legacy = File(ctx.noBackupFilesDir, "p4-events.txt")
+
+    @Before fun setup() {
+        prefs.edit().clear().commit()
+        dir.deleteRecursively()
+        legacy.delete()
+        ReportSync.connect(ctx, "device-test-only")
+    }
+    @After fun cleanup() {
+        ReportSync.disconnect(ctx)
+        legacy.delete()
+        dir.deleteRecursively()
+        prefs.edit().clear().commit()
+    }
+    @Test fun offlineThenRetryAfterLostAcknowledgement() = runBlocking {
+        val queue = Diagnostics.queue(ctx)
+        queue.append("one\n")
+        queue.append("two\n")
+        val remote = mutableMapOf<String, String>()
+        assertTrue(ReportSync.upload(ctx) { _, _, _, _ -> throw IOException("offline") })
+        assertTrue(ReportSync.upload(ctx) { _, path, _, body ->
+            if (path.isEmpty()) JSONObject().put("private", true) else {
+                remote[path] = body!!.getString("content")
+                throw IOException("ack lost")
+            }
+        })
+        assertEquals(1, EventQueue(dir).pending().size)
+        assertFalse(ReportSync.upload(ctx) { _, path, _, body ->
+            when {
+                path.isEmpty() -> JSONObject().put("private", true)
+                body != null -> throw ReportSync.HttpFailure(422)
+                else -> JSONObject().put("content", remote.getValue(path))
+            }
+        })
+        assertEquals("one\ntwo\n", String(Base64.decode(remote.values.single(), Base64.DEFAULT)))
+        assertTrue(EventQueue(dir).pending().isEmpty())
+    }
+
+    @Test fun retainsOriginalPathsWhenMigratingLegacyCursor() {
+        legacy.writeText("abc\ndef\nghi\n")
+        prefs.edit().putLong("offset", 4).putLong("pendingEnd", 8).commit()
+        val sent = mutableListOf<Pair<String, String>>()
+        ReportSync.drainLegacy(legacy, prefs) { name, bytes -> sent.add(name to String(bytes)) }
+        assertEquals(listOf("000000000004.txt" to "def\n", "000000000008.txt" to "ghi\n"), sent)
+        assertFalse(legacy.exists())
+    }
+
+    @Test fun expiredTokenPausesUntilReconnected() = runBlocking {
+        assertFalse(ReportSync.upload(ctx) { _, _, _, _ -> throw ReportSync.HttpFailure(401) })
+        assertTrue(prefs.getBoolean("reconnect", false))
+        assertTrue(ctx.getSystemService(JobScheduler::class.java).allPendingJobs.isEmpty())
+        ReportSync.connect(ctx, "replacement-test-token")
+        assertFalse(prefs.getBoolean("reconnect", true))
+        assertTrue(ReportSync.upload(ctx) { _, _, _, _ -> throw ReportSync.HttpFailure(403, true) })
+        assertFalse(prefs.getBoolean("reconnect", true))
+    }
+
+    @Test fun disconnectDuringBatchCancelsJobsAndPreservesUnsentData() = runBlocking {
+        Diagnostics.queue(ctx).append("pending\n")
+        val started = CountDownLatch(1)
+        val resume = CountDownLatch(1)
+        val work = async(Dispatchers.IO) {
+            ReportSync.upload(ctx) { _, path, _, _ ->
+                if (path.isEmpty()) JSONObject().put("private", true) else {
+                    started.countDown()
+                    check(resume.await(5, TimeUnit.SECONDS))
+                    throw IOException("disconnected")
+                }
+            }
+        }
+        assertTrue(started.await(5, TimeUnit.SECONDS))
+        try { ReportSync.disconnect(ctx) } finally { resume.countDown() }
+        assertFalse(work.await())
+        assertFalse(CredentialStore(ctx, diagnostics = true).isSaved())
+        assertEquals("Disconnected", prefs.getString("status", ""))
+        assertTrue(ctx.getSystemService(JobScheduler::class.java).allPendingJobs.isEmpty())
+        assertEquals(1, EventQueue(dir).pending().size)
+    }
+
+    @Test fun updateCacheExpiresAtThirtyMinutesAndHandlesClockRollback() {
+        assertTrue(cacheIsFresh(0))
+        assertTrue(cacheIsFresh(1799999))
+        assertFalse(cacheIsFresh(1800000))
+        assertFalse(cacheIsFresh(-1))
+    }
+}
