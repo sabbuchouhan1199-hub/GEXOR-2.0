@@ -60,6 +60,11 @@ def test_live_update():
         time.sleep(1)
     else:
         raise AssertionError("Android did not install the expected release")
+    # PackageManager can report the new version before the installer closes its success dialog.
+    # Dismiss it explicitly before the next script attempts to interact with GEXOR.
+    tap("Done", 30)
+    shell("am", "force-stop", PACKAGE)
+    shell("am", "start", "-W", "-n", PACKAGE + "/.MainActivity")
 
 def seed_upgrade_settings():
     shell("svc", "wifi", "disable")
