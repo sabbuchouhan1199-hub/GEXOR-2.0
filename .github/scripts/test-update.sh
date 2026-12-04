@@ -16,7 +16,7 @@ for attempt in {1..20}; do
 done
 adb shell am force-stop "$pkg"
 snapshot() {
-    adb shell "cd '$dir' && sha256sum shared_prefs/appearance.xml shared_prefs/report-sync.xml no_backup/report-credential"
+    adb shell "cd '$dir' && sha256sum shared_prefs/appearance.xml shared_prefs/report-sync.xml no_backup/report-credential no_backup/gemini-credential"
     adb shell "cd '$dir' && find no_backup -type f -exec sha256sum {} \\; | sort"
 }
 snapshot > "$RUNNER_TEMP/data-before"
@@ -35,4 +35,5 @@ test "$before" = "$after"
 grep -F "versionCode=$((100 + GITHUB_RUN_NUMBER)) " "$RUNNER_TEMP/package-after"
 adb shell am start -W -n "$pkg/.MainActivity"
 adb shell test -s "$dir/no_backup/report-credential"
+python3 .github/scripts/test-live-update.py verify
 echo "In-place upgrade preserved pending event files, theme, report configuration and encrypted token."

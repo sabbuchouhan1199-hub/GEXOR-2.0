@@ -18,17 +18,35 @@ fun TestReport() {
     var busy by remember { mutableStateOf(false) }
     var confirmClear by remember { mutableStateOf(false) }
     var enabled by remember { mutableStateOf(prefs.getBoolean("enabled", false)) }
+    var saved by remember { mutableStateOf<Boolean?>(null) }
+    var reconnect by remember { mutableStateOf(prefs.getBoolean("reconnect", false)) }
+    var storageError by remember { mutableStateOf(false) }
+    LaunchedEffect(enabled, busy) {
+        if (!busy) {
+            try { saved = withContext(Dispatchers.IO) { ReportSync.hasSavedCredential(context) }; storageError = false }
+            catch (e: CancellationException) { throw e }
+            catch (_: Exception) { saved = null; storageError = true }
+        }
+    }
     var status by remember { mutableStateOf(prefs.getString("status", "") ?: "") }
     DisposableEffect(prefs) {
         val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
             if (key == "enabled") enabled = prefs.getBoolean("enabled", false)
             if (key == "status") status = prefs.getString(key, "") ?: ""
+            if (key == "reconnect") reconnect = prefs.getBoolean("reconnect", false)
         }
         prefs.registerOnSharedPreferenceChangeListener(listener)
         onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
     }
     Text("Automatic test reports", style = MaterialTheme.typography.titleLarge)
     Text("GEXOR-CGDS · Private GitHub repository")
+    Text(when {
+        storageError -> "Saved token storage unavailable"
+        enabled && saved == true -> "GitHub token saved on device · Sync enabled"
+        saved == true -> "GitHub token saved on device · Sync disabled"
+        saved == false -> "No saved GitHub token"
+        else -> "Checking saved token…"
+    })
     Text("Connect once using a fine-grained GitHub token for GEXOR-CGDS with Contents read and write. App events sync when online. Chat text and keys stay out of reports.")
     TextButton(onClick = {
         val uri = android.net.Uri.parse("https://github.com/settings/personal-access-tokens/new")
@@ -56,7 +74,16 @@ fun TestReport() {
             } catch (_: Exception) { status = "Could not enable sync." }
             finally { busy = false }
         }
-    }) { Text(if (prefs.getBoolean("reconnect", false)) "Reconnect" else if (enabled) "Update connection" else "Enable automatic sync") }
+    }) { Text(if (enabled && saved == true) "Replace token" else if (reconnect) "Reconnect" else "Enable automatic sync") }
+    if (enabled && saved == true) TextButton(enabled = !busy, onClick = {
+        busy = true
+        scope.launch {
+            try { withContext(Dispatchers.IO) { ReportSync.upload(context) } }
+            catch (e: CancellationException) { throw e }
+            catch (_: Exception) { status = "Could not retry saved connection." }
+            finally { busy = false }
+        }
+    }) { Text("Retry saved connection") }
     if (enabled) TextButton(enabled = !busy, onClick = {
         busy = true
         scope.launch {

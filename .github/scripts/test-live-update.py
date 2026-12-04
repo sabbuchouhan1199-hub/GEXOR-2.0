@@ -12,7 +12,7 @@ def shell(*args):
     return subprocess.check_output(["adb", "shell", *args], text=True)
 
 
-def tap(label, timeout, attribute="text"):
+def tap(label, timeout, attribute="text", click=True):
     deadline = time.monotonic() + timeout
     root = ET.Element("hierarchy")
     while time.monotonic() < deadline:
@@ -24,8 +24,9 @@ def tap(label, timeout, attribute="text"):
         for node in root.iter("node"):
             if node.get(attribute, "").casefold() not in label.casefold().split("|"):
                 continue
-            left, top, right, bottom = map(int, re.findall(r"\d+", node.get("bounds", "")))
-            shell("input", "tap", str((left + right) // 2), str((top + bottom) // 2))
+            if click:
+                left, top, right, bottom = map(int, re.findall(r"\d+", node.get("bounds", "")))
+                shell("input", "tap", str((left + right) // 2), str((top + bottom) // 2))
             return
         time.sleep(1)
     raise AssertionError("Timed out waiting for " + label + ". Visible labels: " +
@@ -79,9 +80,32 @@ def seed_upgrade_settings():
     shell("input", "text", "gexor-instrumentation-only")
     shell("input", "keyevent", "4")
     tap("Enable automatic sync", 25)
+    tap("Disconnect", 25, click=False)
+    tap("Open navigation menu", 20, "content-desc")
+    tap("AI integration", 20)
+    tap("Gemini API key", 25, "content-desc")
+    shell("input", "text", "gexor-gemini-instrumentation-only")
+    shell("input", "keyevent", "4")
+    tap("Save key", 25)
+    tap("Saved on device · Unverified", 25, click=False)
+
+def verify_saved_credentials():
+    # Network remains disabled. Never send fixture tokens to GitHub.
+    shell("am", "force-stop", PACKAGE)
+    shell("am", "start", "-W", "-n", PACKAGE + "/.MainActivity")
+    tap("Open navigation menu", 20, "content-desc")
+    tap("Test report", 20)
+    tap("GitHub token saved on device · Sync enabled", 25, click=False)
+    tap("Retry saved connection", 25, click=False)
+    tap("Open navigation menu", 20, "content-desc")
+    tap("AI integration", 20)
+    tap("Saved on device · Unverified", 25, click=False)
+    print("Both encrypted credentials are readable after signed upgrade and cold restart.")
 
 if __name__ == "__main__":
     if sys.argv[1] == "seed":
         seed_upgrade_settings()
+    elif sys.argv[1] == "verify":
+        verify_saved_credentials()
     else:
         test_live_update()

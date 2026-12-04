@@ -68,13 +68,39 @@ class ReportSyncTest {
         assertFalse(legacy.exists())
     }
 
-    @Test fun expiredTokenPausesUntilReconnected() = runBlocking {
+    @Test fun rejectedTokenIsRetainedAndCanRecoverWithoutReplacement() = runBlocking {
         assertFalse(ReportSync.upload(ctx) { _, _, _, _ -> throw ReportSync.HttpFailure(401) })
         assertTrue(prefs.getBoolean("reconnect", false))
-        assertTrue(ctx.getSystemService(JobScheduler::class.java).allPendingJobs.isEmpty())
-        ReportSync.connect(ctx, "replacement-test-token") {}
+        assertTrue(prefs.getBoolean("enabled", false))
+        assertTrue(ReportSync.hasSavedCredential(ctx))
+        assertFalse(ReportSync.upload(ctx) { _, _, token, _ ->
+            assertEquals("device-test-only", token)
+            JSONObject().put("private", true)
+        })
         assertFalse(prefs.getBoolean("reconnect", true))
         assertTrue(ReportSync.upload(ctx) { _, _, _, _ -> throw ReportSync.HttpFailure(403, true) })
+        assertFalse(prefs.getBoolean("reconnect", true))
+    }
+
+    @Test fun accessErrorsKeepTokenAndConnectionForRetry() = runBlocking {
+        for (code in listOf(403, 404, 429, 503)) {
+            assertTrue(ReportSync.upload(ctx) { _, _, token, _ ->
+                assertEquals("device-test-only", token)
+                throw ReportSync.HttpFailure(code)
+            })
+            assertTrue(prefs.getBoolean("enabled", false))
+            assertFalse(prefs.getBoolean("reconnect", true))
+            assertTrue(ReportSync.hasSavedCredential(ctx))
+        }
+    }
+
+    @Test fun oldReconnectFlagRecoversWithOriginalCredential() = runBlocking {
+        prefs.edit().putBoolean("reconnect", true).commit()
+        assertFalse(ReportSync.upload(ctx) { _, _, token, _ ->
+            assertEquals("device-test-only", token)
+            JSONObject().put("private", true)
+        })
+        assertTrue(prefs.getBoolean("enabled", false))
         assertFalse(prefs.getBoolean("reconnect", true))
     }
 

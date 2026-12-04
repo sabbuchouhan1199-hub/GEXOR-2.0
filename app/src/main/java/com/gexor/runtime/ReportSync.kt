@@ -56,18 +56,24 @@ object ReportSync {
         CredentialStore(context, diagnostics = true).remove()
     }
     @Synchronized fun schedule(context: Context) {
-        if (!prefs(context).getBoolean("enabled", false) || prefs(context).getBoolean("reconnect", false)) return
+        if (!prefs(context).getBoolean("enabled", false)) return
         val scheduler = context.getSystemService(JobScheduler::class.java)
         val service = ComponentName(context, ReportJob::class.java)
         fun job(id: Int) = JobInfo.Builder(id, service).setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
         if (scheduler.getPendingJob(periodicId) == null)
             check(scheduler.schedule(job(periodicId).setPeriodic(15 * 60_000L, 5 * 60_000L).setPersisted(true).build()) == JobScheduler.RESULT_SUCCESS)
-        if (scheduler.getPendingJob(jobId) == null)
+        if (!prefs(context).getBoolean("reconnect", false) && scheduler.getPendingJob(jobId) == null)
             check(scheduler.schedule(job(jobId).setMinimumLatency(120_000L).build()) == JobScheduler.RESULT_SUCCESS)
     }
 
     internal class HttpFailure(val status: Int, val rateLimited: Boolean = false) : Exception()
-    internal fun needsReconnect(error: HttpFailure) = !error.rateLimited && error.status in listOf(401, 403, 404)
+    internal fun needsReconnect(error: HttpFailure) = !error.rateLimited && error.status == 401
+    private class MissingCredential : Exception()
+    private class UnreadableCredential(cause: Exception) : Exception(cause)
+    private class UnsafeRepository : Exception()
+
+    // The saved credential is authoritative; a transport error must never remove it.
+    fun hasSavedCredential(context: Context): Boolean = CredentialStore(context, diagnostics = true).isSaved()
     private fun request(epoch: Long, path: String, token: String, body: JSONObject? = null): JSONObject {
         val connection = URL(api + path).openConnection() as HttpsURLConnection
         synchronized(this) {
@@ -134,14 +140,21 @@ object ReportSync {
     internal suspend fun upload(context: Context, exchange: (Long, String, String, JSONObject?) -> JSONObject): Boolean = uploads.withLock {
         val prefs = prefs(context)
         val epoch = synchronized(this) {
-            if (!prefs.getBoolean("enabled", false) || prefs.getBoolean("reconnect", false)) return@withLock false
+            if (!prefs.getBoolean("enabled", false)) return@withLock false
             generation
         }
         val job = currentCoroutineContext().job
         try {
-            CredentialStore(context, diagnostics = true).withValue { bytes ->
-                val token = bytes?.toString(Charsets.UTF_8) ?: throw HttpFailure(401)
-                if (!exchange(epoch, "", token, null).getBoolean("private")) throw HttpFailure(403)
+            val vault = CredentialStore(context, diagnostics = true)
+            val saved = try { vault.isSaved() } catch (e: Exception) { throw UnreadableCredential(e) }
+            if (!saved) throw MissingCredential()
+            vault.withValue { bytes ->
+                val token = bytes?.toString(Charsets.UTF_8) ?: throw MissingCredential()
+                if (!exchange(epoch, "", token, null).getBoolean("private")) throw UnsafeRepository()
+                synchronized(this) {
+                    if (epoch != generation) throw CancellationException("Connection changed")
+                    prefs.edit().putBoolean("reconnect", false).putString("status", "Connection verified · Syncing").apply()
+                }
                 val install = prefs.getString("install", null) ?: UUID.randomUUID().toString().also {
                     check(prefs.edit().putString("install", it).commit())
                 }
@@ -162,7 +175,7 @@ object ReportSync {
                 drainLegacy(File(context.noBackupFilesDir, "p4-events.txt"), prefs, ::send)
                 Diagnostics.queue(context).drain(::send)
                 synchronized(this) {
-                    if (sent && epoch == generation) prefs.edit().putString("status", "Last synced " + java.time.Instant.now()).apply()
+                    if (epoch == generation) prefs.edit().putString("status", if (sent) "Last synced " + java.time.Instant.now() else "Connected · No pending reports").apply()
                 }
             }
             false
@@ -172,11 +185,17 @@ object ReportSync {
         } catch (e: Exception) {
             synchronized(this) {
                 if (epoch != generation) return@withLock false
-                val reconnect = e is HttpFailure && needsReconnect(e)
-                prefs.edit().putBoolean("reconnect", reconnect).putString("status",
-                    if (reconnect) "Reconnect: check token and private repository access."
-                    else "Upload pending. Will retry automatically.").apply()
-                if (reconnect) cancelJobs(context)
+                val reconnect = e is HttpFailure && needsReconnect(e) || e is MissingCredential || e is UnreadableCredential || e is UnsafeRepository
+                val status = when {
+                    e is MissingCredential -> "No saved token. Enter a token to connect."
+                    e is UnreadableCredential -> "Saved credential unavailable. Retry or replace if necessary."
+                    e is UnsafeRepository -> "Sync paused: repository must remain private."
+                    e is HttpFailure && needsReconnect(e) -> "GitHub rejected the saved token (401). Retained; retry or replace if expired."
+                    e is HttpFailure && !e.rateLimited && e.status in listOf(403, 404) -> "Repository access unavailable. Saved token retained; will retry."
+                    else -> "Upload pending. Saved token retained; will retry automatically."
+                }
+                prefs.edit().putBoolean("reconnect", reconnect).putString("status", status).apply()
+                // Keep the periodic job. Old persisted reconnect flags can recover using the same token.
                 !reconnect
             }
         }
@@ -196,6 +215,6 @@ class ReportJob : JobService() {
     override fun onStopJob(params: JobParameters): Boolean {
         tasks.remove(params.jobId)?.cancel()
         val prefs = ReportSync.prefs(this)
-        return prefs.getBoolean("enabled", false) && !prefs.getBoolean("reconnect", false)
+        return prefs.getBoolean("enabled", false) && (params.jobId == 40462 || !prefs.getBoolean("reconnect", false))
     }
 }
