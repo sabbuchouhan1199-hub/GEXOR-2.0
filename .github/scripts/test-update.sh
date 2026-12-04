@@ -16,6 +16,12 @@ done
 adb shell am force-stop "$pkg"
 adb exec-out cat "$journal" > "$RUNNER_TEMP/events-before"
 grep -q 'activity_start' "$RUNNER_TEMP/events-before"
+# Exercise the real download and Android installer before replacing with this CI candidate.
+if [[ -n "${PUBLISHED_BUILD:-}" && "${DISTRIBUTE:-}" == true ]]; then
+    python3 .github/scripts/test-live-update.py "$PUBLISHED_BUILD"
+    adb shell am force-stop "$pkg"
+    adb exec-out cat "$journal" > "$RUNNER_TEMP/events-before"
+fi
 # An in-place replacement preserves the original package install timestamp.
 adb shell dumpsys package "$pkg" > "$RUNNER_TEMP/package-before"
 before=$(sed -n 's/^ *firstInstallTime=//p' "$RUNNER_TEMP/package-before" | head -1)

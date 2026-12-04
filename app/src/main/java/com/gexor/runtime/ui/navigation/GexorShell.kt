@@ -87,8 +87,8 @@ fun GexorShell(chat: ChatState, credentials: CredentialSettings, appearance: App
                         }
                     })
                 if (screen != Screen.SETTINGS && updates.available != null) {
-                    TextButton(onClick = { screen = Screen.SETTINGS }) {
-                        Text("Update available · View update")
+                    TextButton(onClick = updates::download, enabled = !updates.checking && !updates.downloading && updates.installFile == null) {
+                        Text(if (updates.downloading) "Downloading update…" else "Update available · Update now")
                     }
                 }
                 if (screen == Screen.CHAT) Welcome(chat, Modifier.fillMaxSize())

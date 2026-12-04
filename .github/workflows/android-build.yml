@@ -46,10 +46,18 @@ jobs:
               print(suite.get("name"), {k: suite.get(k) for k in ("tests", "failures", "errors", "skipped")})
           PYTHON
       - name: Build two update candidates
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           code=$((100 + GITHUB_RUN_NUMBER))
-          gradle --no-daemon :app:assembleRelease -PgexorVersionCode=$((code - 1))
+          previous=$(gh release list --limit 100 --json tagName,isLatest --jq '.[] | select(.isLatest) | .tagName')
+          fixture=$((code - 1))
+          if [[ "$previous" =~ ^build-([0-9]+)$ ]] && (( BASH_REMATCH[1] < code )); then
+            echo "PUBLISHED_BUILD=${BASH_REMATCH[1]}" >> "$GITHUB_ENV"
+            fixture=$((BASH_REMATCH[1] - 1))
+          fi
+          gradle --no-daemon :app:assembleRelease -PgexorVersionCode=$fixture
           cp app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/older.apk"
           gradle --no-daemon :app:assembleRelease -PgexorVersionCode=$code
       - name: Sign update candidates
