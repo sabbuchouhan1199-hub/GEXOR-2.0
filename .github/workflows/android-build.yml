@@ -4,7 +4,7 @@ on:
     branches: [main]
     paths:
       - 'app/**'
-      - '.github/scripts/test-keystore.sh'
+      - '.github/scripts/**'
       - '*.gradle.kts'
       - 'gradle.properties'
       - '.github/workflows/android-build.yml'
@@ -43,6 +43,32 @@ jobs:
               suite = ET.parse(report).getroot()
               print(suite.get("name"), {k: suite.get(k) for k in ("tests", "failures", "errors", "skipped")})
           PYTHON
+      - name: Build two update candidates
+        run: |
+          set -euo pipefail
+          code=$((100 + GITHUB_RUN_NUMBER))
+          gradle --no-daemon :app:assembleRelease -PgexorVersionCode=$((code - 1))
+          cp app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/older.apk"
+          gradle --no-daemon :app:assembleRelease -PgexorVersionCode=$code
+      - name: Sign update candidates
+        env:
+          DEVICE_KEY: ${{ secrets.GEXOR_DEVICE_KEYSTORE }}
+        run: |
+          set -euo pipefail
+          umask 077
+          key="$RUNNER_TEMP/device-key.p12"
+          trap 'rm -f "$key"' EXIT
+          if [[ -n "$DEVICE_KEY" ]]; then
+            printf '%s' "$DEVICE_KEY" | base64 -d > "$key"
+            echo "DISTRIBUTE=true" >> "$GITHUB_ENV"
+          else
+            echo "::notice::Verifying the upgrade pipeline with a temporary test identity. Distribution requires the owner signing secret."
+            keytool -genkeypair -keystore "$key" -storetype PKCS12 -alias device-updates -keyalg RSA -keysize 2048 -validity 2 -storepass gexor-container -dname CN=CI
+          fi
+          unset DEVICE_KEY
+          mkdir -p dist
+          bash .github/scripts/sign-update.sh "$RUNNER_TEMP/older.apk" "$RUNNER_TEMP/older-signed.apk" "$key"
+          bash .github/scripts/sign-update.sh app/build/outputs/apk/release/app-release-unsigned.apk dist/GEXOR-Update.apk "$key"
       - name: Enable emulator acceleration
         run: |
           sudo chmod a+rw /dev/kvm
@@ -53,21 +79,16 @@ jobs:
           arch: x86_64
           target: default
           disable-animations: true
-          script: bash .github/scripts/test-keystore.sh
-      - name: Prepare APK
-        run: |
-          apk=app/build/outputs/apk/debug/app-debug.apk
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump permissions "$apk" > "$RUNNER_TEMP/apk-permissions"
-          grep -Fq "android.permission.INTERNET" "$RUNNER_TEMP/apk-permissions"
-          mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk dist/GEXOR-P4-AUTOSYNC.apk
-          cd dist
-          sha256sum GEXOR-P4-AUTOSYNC.apk > SHA256SUMS
-          sha256sum -c SHA256SUMS
-          cat SHA256SUMS
+          script: bash .github/scripts/test-keystore.sh && bash .github/scripts/test-update.sh
+      - name: Publish checksum
+        if: env.DISTRIBUTE == 'true'
+        run: cd dist && sha256sum GEXOR-Update.apk > SHA256SUMS
       - uses: actions/upload-artifact@v4
+        if: env.DISTRIBUTE == 'true'
         with:
-          name: GEXOR-P4-AUTOSYNC-APK
-          path: dist/
+          name: GEXOR-UPDATE-APK
+          path: |
+            dist/GEXOR-Update.apk
+            dist/SHA256SUMS
           if-no-files-found: error
           retention-days: 14
