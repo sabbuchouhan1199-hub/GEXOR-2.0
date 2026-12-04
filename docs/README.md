@@ -21,3 +21,5 @@ Accepted foundation baseline: signed build 123 (1.0.1), automated gates passed a
 - [12 — V1.0.2 acceptance and handoff](v1-docs/12-V1.0.2-ACCEPTANCE-AND-HANDOFF.md): accepted build 133 and evidence.
 
 - [13 — V1.0.2 UI polish](v1-docs/13-V1.0.2-UI-POLISH.md): approved refinements and execution status.
+
+- [14 — V1.0.2 Polish final acceptance](v1-docs/14-V1.0.2-POLISH-ACCEPTANCE-AND-HANDOFF.md): **current accepted baseline, build 138**. Supersedes build 133 as current baseline; prior records remain historical.
