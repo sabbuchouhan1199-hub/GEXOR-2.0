@@ -22,7 +22,7 @@ import com.gexor.runtime.ui.screens.*
 import kotlinx.coroutines.launch
 
 private enum class Screen(val title: String) {
-    CHAT("Welcome"), INTEGRATION("AI integration"), APPEARANCE("Appearance"), REPORT("Diagnostics"), SETTINGS("Settings"), UPDATES("App updates")
+    CHAT("Welcome"), INTEGRATION("AI integration"), APPEARANCE("Appearance"), REPORT("Diagnostics"), SETTINGS("Settings"), UPDATES("App updates"), ABOUT("About GEXOR")
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -60,12 +60,14 @@ fun GexorShell(chat: ChatState, credentials: CredentialSettings, appearance: App
                 GexorWordmark(Modifier.align(androidx.compose.ui.Alignment.CenterHorizontally).padding(vertical = GexorSpacing.lg))
                 Button(onClick = { newChat() }, modifier = Modifier.fillMaxWidth().heightIn(min = GexorSpacing.touchTarget),
                     contentPadding = PaddingValues(GexorSpacing.sm)) {
+                    GexorIcon(GexorGlyph.NEW_CHAT)
+                    Spacer(Modifier.width(GexorSpacing.xs))
                     Text("New chat", textAlign = TextAlign.Center)
                 }
                 Text("WORKSPACE", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                DrawerEntry("Chat", screen == Screen.CHAT) { visit(Screen.CHAT) }
+                DrawerEntry("Chat", GexorGlyph.CHAT, screen == Screen.CHAT) { visit(Screen.CHAT) }
                 Text("AI SYSTEM", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                DrawerEntry("AI integration", screen == Screen.INTEGRATION) { visit(Screen.INTEGRATION) }
+                DrawerEntry("AI integration", GexorGlyph.CPU, screen == Screen.INTEGRATION) { visit(Screen.INTEGRATION) }
                 Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.surfaceVariant) {
                     Column(Modifier.fillMaxWidth().padding(GexorSpacing.sm)) {
                         Text("Offline demo", style = MaterialTheme.typography.labelLarge)
@@ -76,7 +78,7 @@ fun GexorShell(chat: ChatState, credentials: CredentialSettings, appearance: App
             }
             Column(Modifier.fillMaxWidth().padding(GexorSpacing.sm)) {
                 HorizontalDivider()
-                DrawerEntry("Settings", screen == Screen.SETTINGS || fromSettings) { visit(Screen.SETTINGS) }
+                DrawerEntry("Settings", GexorGlyph.SETTINGS, screen == Screen.SETTINGS || fromSettings) { visit(Screen.SETTINGS) }
                 Text("V" + version, Modifier.fillMaxWidth().padding(GexorSpacing.xs), textAlign = TextAlign.Center,
                     style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -99,6 +101,8 @@ fun GexorShell(chat: ChatState, credentials: CredentialSettings, appearance: App
                     }, actions = {
                         if (screen == Screen.CHAT) IconButton(onClick = { newChat() },
                             modifier = Modifier.semantics { contentDescription = "New chat" }) { GexorIcon(GexorGlyph.NEW_CHAT) }
+                        else IconButton(onClick = { if (fromSettings) visit(Screen.SETTINGS) else visit(Screen.CHAT) },
+                            modifier = Modifier.semantics { contentDescription = if (fromSettings) "Back to settings" else "Back to chat" }) { GexorIcon(GexorGlyph.BACK) }
                     })
                 if (screen != Screen.UPDATES && updates.available != null) {
                     TextButton(onClick = updates::download, enabled = !updates.checking && !updates.downloading && updates.installFile == null) {
@@ -110,11 +114,12 @@ fun GexorShell(chat: ChatState, credentials: CredentialSettings, appearance: App
                     if (screen == Screen.INTEGRATION) Integration(credentials)
                     else if (screen == Screen.UPDATES) UpdateSettings(updates)
                     else if (screen == Screen.SETTINGS) {
-                        TextButton(onClick = { visit(Screen.APPEARANCE, true) }) { Text("Appearance") }
-                        TextButton(onClick = { visit(Screen.INTEGRATION, true) }) { Text("AI integration") }
-                        TextButton(onClick = { visit(Screen.UPDATES, true) }) { Text("App updates") }
-                        TextButton(onClick = { visit(Screen.REPORT, true) }) { Text("Diagnostics") }
+                        SettingsHub(appearance.label, credentials.status.label, version, updates.installed,
+                            { visit(Screen.APPEARANCE, true) }, { visit(Screen.INTEGRATION, true) },
+                            { visit(Screen.UPDATES, true) }, { visit(Screen.REPORT, true) },
+                            { visit(Screen.ABOUT, true) })
                     }
+                    else if (screen == Screen.ABOUT) AboutGexor(version, updates.installed)
                     else if (screen == Screen.REPORT) TestReport()
                     else AppearanceSettings(appearance, select)
                 }
@@ -131,12 +136,14 @@ fun GexorShell(chat: ChatState, credentials: CredentialSettings, appearance: App
 }
 
 @Composable
-private fun DrawerEntry(label: String, selected: Boolean, action: () -> Unit) {
+private fun DrawerEntry(label: String, glyph: GexorGlyph, selected: Boolean, action: () -> Unit) {
     Surface(onClick = action, modifier = Modifier.fillMaxWidth().heightIn(min = GexorSpacing.touchTarget)
         .semantics { this.selected = selected }, shape = MaterialTheme.shapes.small,
         color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface) {
-        Box(Modifier.padding(GexorSpacing.sm), contentAlignment = androidx.compose.ui.Alignment.CenterStart) {
-            Text(label, style = MaterialTheme.typography.bodyMedium)
+        Row(Modifier.padding(GexorSpacing.sm), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(GexorSpacing.xs)) {
+            GexorIcon(glyph)
+            Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
         }
     }
 }

@@ -29,10 +29,12 @@ fun TestReport() {
         }
     }
     var status by remember { mutableStateOf(prefs.getString("status", "") ?: "") }
+    var lastSync by remember { mutableStateOf(prefs.getString("lastSuccessfulSync", null) ?: prefs.getString("status", "")?.takeIf { it.startsWith("Last synced ") }?.removePrefix("Last synced ")) }
     DisposableEffect(prefs) {
         val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
             if (key == "enabled") enabled = prefs.getBoolean("enabled", false)
             if (key == "status") status = prefs.getString(key, "") ?: ""
+            if (key == "lastSuccessfulSync") lastSync = prefs.getString(key, null)
             if (key == "reconnect") reconnect = prefs.getBoolean("reconnect", false)
         }
         prefs.registerOnSharedPreferenceChangeListener(listener)
@@ -106,5 +108,6 @@ fun TestReport() {
             }
         }) { Text("Clear") } }, dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Cancel") } })
     Text("Local queue limit: 4 MiB. New events are omitted when full.")
+    Text("Last successful report sync: " + (lastSync ?: "Not recorded"))
     Text(status)
 }

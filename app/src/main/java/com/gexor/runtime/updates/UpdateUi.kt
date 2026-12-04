@@ -10,6 +10,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.foundation.layout.*
+import androidx.compose.ui.Modifier
+import com.gexor.runtime.ui.theme.GexorSpacing
 import androidx.core.content.FileProvider
 
 @Composable
@@ -47,9 +50,15 @@ fun UpdateInstaller(updates: AppUpdates) {
 
 @Composable
 fun UpdateSettings(updates: AppUpdates) {
+    val context = LocalContext.current
+    @Suppress("DEPRECATION")
+    val version = remember(context) { context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty() }
     Text("Updates", style = MaterialTheme.typography.titleLarge)
+    Text("Installed version " + version)
     Text("Installed build " + updates.installed)
+    Spacer(Modifier.height(GexorSpacing.md))
     Text(updates.status)
+    Text("Automatic checks enabled. Android confirmation is required to install a signed update.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
     val enabled = !updates.checking && !updates.downloading && updates.installFile == null
     TextButton(onClick = updates::check, enabled = enabled) { Text("Check for updates") }
     if (updates.available != null) Button(onClick = updates::download, enabled = enabled) { Text("Update now") }

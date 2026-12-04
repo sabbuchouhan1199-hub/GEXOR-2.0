@@ -182,7 +182,19 @@ object ReportSync {
                 drainLegacy(File(context.noBackupFilesDir, "p4-events.txt"), prefs, ::send)
                 Diagnostics.queue(context).drain(::send)
                 synchronized(this) {
-                    if (epoch == generation) prefs.edit().putString("status", if (sent) "Last synced " + java.time.Instant.now() else "Connected · No pending reports").apply()
+                    if (epoch == generation) {
+                        val edit = prefs.edit()
+                        if (sent) {
+                            val now = java.time.Instant.now().toString()
+                            edit.putString("lastSuccessfulSync", now).putString("status", "Last synced " + now)
+                        } else {
+                            val previous = prefs.getString("status", "").orEmpty()
+                            if (!prefs.contains("lastSuccessfulSync") && previous.startsWith("Last synced "))
+                                edit.putString("lastSuccessfulSync", previous.removePrefix("Last synced "))
+                            edit.putString("status", "Connected · No pending reports")
+                        }
+                        edit.apply()
+                    }
                 }
             }
             false
