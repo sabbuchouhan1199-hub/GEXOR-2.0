@@ -10,12 +10,20 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
 import com.gexor.runtime.R
 
+const val GEXOR_NAME = "GEXOR"
+const val GEXOR_TAGLINE = "Smart AI Solutions"
+
+@Composable
+fun GexorWordmark(modifier: Modifier = Modifier) {
+    Text(GEXOR_NAME, modifier = modifier, fontWeight = FontWeight.SemiBold,
+        letterSpacing = 3.sp, style = MaterialTheme.typography.labelLarge)
+}
+
 @Composable
 fun Brand(compact: Boolean = false) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Icon(painterResource(R.drawable.brand_mark), null,
             Modifier.size(if (compact) 56.dp else 88.dp))
-        Text("GEXOR", fontWeight = FontWeight.SemiBold, letterSpacing = 3.sp,
-            style = MaterialTheme.typography.labelLarge)
+        GexorWordmark()
     }
 }
