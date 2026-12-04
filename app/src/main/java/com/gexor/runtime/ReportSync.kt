@@ -27,13 +27,13 @@ object ReportSync {
     private var generation = 0L
     private var active: HttpsURLConnection? = null
     fun prefs(context: Context) = context.getSharedPreferences("report-sync", Context.MODE_PRIVATE)
-    @Synchronized fun connect(context: Context, value: String) {
+    @Synchronized fun connect(context: Context, value: String, enqueue: (Context) -> Unit = ::schedule) {
         CredentialStore(context, diagnostics = true).save(value)
         generation++
         active?.disconnect()
         check(prefs(context).edit().putBoolean("enabled", true).putBoolean("reconnect", false)
             .putString("status", "Waiting for sync").commit())
-        schedule(context)
+        enqueue(context)
     }
     private fun cancelJobs(context: Context) {
         context.getSystemService(JobScheduler::class.java).apply { cancel(jobId); cancel(periodicId) }
@@ -52,7 +52,7 @@ object ReportSync {
         val service = ComponentName(context, ReportJob::class.java)
         fun job(id: Int) = JobInfo.Builder(id, service).setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
         if (scheduler.getPendingJob(periodicId) == null)
-            scheduler.schedule(job(periodicId).setPeriodic(15 * 60_000L).setPersisted(true).build())
+            scheduler.schedule(job(periodicId).setPeriodic(15 * 60_000L, 5 * 60_000L).setPersisted(true).build())
         if (scheduler.getPendingJob(jobId) == null)
             scheduler.schedule(job(jobId).setMinimumLatency(120_000L).build())
     }

@@ -27,7 +27,7 @@ class ReportSyncTest {
         prefs.edit().clear().commit()
         dir.deleteRecursively()
         legacy.delete()
-        ReportSync.connect(ctx, "device-test-only")
+        ReportSync.connect(ctx, "device-test-only") {} // Tests drive upload attempts with an isolated transport.
     }
     @After fun cleanup() {
         ReportSync.disconnect(ctx)
@@ -72,7 +72,7 @@ class ReportSyncTest {
         assertFalse(ReportSync.upload(ctx) { _, _, _, _ -> throw ReportSync.HttpFailure(401) })
         assertTrue(prefs.getBoolean("reconnect", false))
         assertTrue(ctx.getSystemService(JobScheduler::class.java).allPendingJobs.isEmpty())
-        ReportSync.connect(ctx, "replacement-test-token")
+        ReportSync.connect(ctx, "replacement-test-token") {}
         assertFalse(prefs.getBoolean("reconnect", true))
         assertTrue(ReportSync.upload(ctx) { _, _, _, _ -> throw ReportSync.HttpFailure(403, true) })
         assertFalse(prefs.getBoolean("reconnect", true))
@@ -92,6 +92,8 @@ class ReportSyncTest {
             }
         }
         assertTrue(started.await(5, TimeUnit.SECONDS))
+        ReportSync.schedule(ctx)
+        assertTrue(ctx.getSystemService(JobScheduler::class.java).allPendingJobs.isNotEmpty())
         try { ReportSync.disconnect(ctx) } finally { resume.countDown() }
         assertFalse(work.await())
         assertFalse(CredentialStore(ctx, diagnostics = true).isSaved())
