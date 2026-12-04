@@ -28,7 +28,7 @@ object ReportSync {
     private var active: HttpsURLConnection? = null
     fun prefs(context: Context) = context.getSharedPreferences("report-sync", Context.MODE_PRIVATE)
     @Synchronized fun connect(context: Context, value: String, enqueue: (Context) -> Unit = ::schedule) {
-        CredentialStore(context, diagnostics = true).save(value)
+        CredentialStore(context, "report-credential", "gexor.report.v1").save(value)
         generation++
         active?.disconnect()
         check(prefs(context).edit().putBoolean("enabled", true).putBoolean("reconnect", false)
@@ -53,7 +53,7 @@ object ReportSync {
             .putString("status", "Disconnected").commit())
         cancelJobs(context)
         active?.disconnect()
-        CredentialStore(context, diagnostics = true).remove()
+        CredentialStore(context, "report-credential", "gexor.report.v1").remove()
     }
     @Synchronized fun schedule(context: Context) {
         if (!prefs(context).getBoolean("enabled", false)) return
@@ -73,7 +73,7 @@ object ReportSync {
     private class UnsafeRepository : Exception()
 
     // The saved credential is authoritative; a transport error must never remove it.
-    fun hasSavedCredential(context: Context): Boolean = CredentialStore(context, diagnostics = true).isSaved()
+    fun hasSavedCredential(context: Context): Boolean = CredentialStore(context, "report-credential", "gexor.report.v1").isSaved()
     private fun request(epoch: Long, path: String, token: String, body: JSONObject? = null): JSONObject {
         val connection = URL(api + path).openConnection() as HttpsURLConnection
         synchronized(this) {
@@ -151,7 +151,7 @@ object ReportSync {
         }
         val job = currentCoroutineContext().job
         try {
-            val vault = CredentialStore(context, diagnostics = true)
+            val vault = CredentialStore(context, "report-credential", "gexor.report.v1")
             val saved = try { vault.isSaved() } catch (e: Exception) { throw UnreadableCredential(e) }
             if (!saved) throw MissingCredential()
             vault.withValue { bytes ->

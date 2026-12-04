@@ -11,10 +11,9 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-class CredentialStore(context: Context, diagnostics: Boolean = false) {
-    private val path = File(context.noBackupFilesDir, if (diagnostics) "report-credential" else "gemini-credential")
+class CredentialStore(context: Context, name: String = "gemini-credential", private val alias: String = "gexor.gemini.v1") {
+    private val path = File(context.noBackupFilesDir, name)
     private val file = AtomicFile(path)
-    private val alias = if (diagnostics) "gexor.report.v1" else "gexor.gemini.v1"
 
     // Multiple activity owners may briefly coexist. Serialize file and key operations.
     private companion object { val lock = Any() }

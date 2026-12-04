@@ -162,7 +162,7 @@ class ReportSyncTest {
         assertTrue(ctx.getSystemService(JobScheduler::class.java).allPendingJobs.isNotEmpty())
         try { ReportSync.disconnect(ctx) } finally { resume.countDown() }
         assertFalse(work.await())
-        assertFalse(CredentialStore(ctx, diagnostics = true).isSaved())
+        assertFalse(CredentialStore(ctx, "report-credential", "gexor.report.v1").isSaved())
         assertEquals("Disconnected", prefs.getString("status", ""))
         assertTrue(ctx.getSystemService(JobScheduler::class.java).allPendingJobs.isEmpty())
         assertEquals(1, EventQueue(dir).pending().size)

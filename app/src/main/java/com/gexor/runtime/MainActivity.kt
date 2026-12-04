@@ -22,7 +22,7 @@ import com.gexor.runtime.ui.screens.ChatState
 import com.gexor.runtime.ui.theme.GexorTheme
 
 class MainActivity : ComponentActivity() {
-    private val updates by viewModels<com.gexor.runtime.updates.AppUpdates>()
+    private val updates by viewModels<com.gexor.runtime.channel.ChannelTools>()
     private var updateChecks: kotlinx.coroutines.Job? = null
     private val chat by viewModels<ChatState>()
 

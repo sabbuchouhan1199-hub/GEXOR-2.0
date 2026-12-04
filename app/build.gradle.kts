@@ -3,7 +3,18 @@ plugins {
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+val gexorChannel = providers.gradleProperty("gexorChannel").orElse("development").get()
+require(gexorChannel in setOf("development", "platform")) { "Unknown GEXOR distribution channel" }
+
 android {
+    sourceSets.named("main") {
+        java.srcDir("src/$gexorChannel/java")
+        res.srcDir("src/$gexorChannel/res")
+        if (gexorChannel == "development") manifest.srcFile("src/development/AndroidManifest.xml")
+    }
+    if (gexorChannel == "development") sourceSets.named("androidTest") {
+        java.srcDir("src/developmentAndroidTest/java")
+    }
     namespace = "com.gexor.runtime"
     compileSdk = 36
     defaultConfig {

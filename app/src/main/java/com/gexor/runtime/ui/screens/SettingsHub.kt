@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.gexor.runtime.ui.components.*
+import com.gexor.runtime.channel.channelDevelopment
 import com.gexor.runtime.ui.theme.GexorSpacing
 
 @Composable
@@ -21,7 +22,7 @@ fun SettingsHub(
         SettingsGroup("AI system") {
             SettingsRow("AI integration", "Manage providers and API keys", GexorGlyph.CPU, openIntegration)
         }
-        SettingsGroup("System") {
+        if (channelDevelopment) SettingsGroup("System") {
             SettingsRow("App updates", "Check for new versions", GexorGlyph.RETRY, openUpdates)
             HorizontalDivider(Modifier.padding(horizontal = GexorSpacing.md))
             SettingsRow("Diagnostics", "Manage private development reports", GexorGlyph.DIAGNOSTICS, openDiagnostics)

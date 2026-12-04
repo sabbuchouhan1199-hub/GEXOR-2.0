@@ -39,7 +39,11 @@ def verify_redesign():
     tap("Settings", 20)
     tap("About GEXOR", 20)
     tap("Version " + pathlib.Path("VERSION").read_text().strip(), 20, click=False)
-    tap("HASAN TECH STUDIO", 20, click=False)
+    try:
+        tap("HASAN TECH STUDIO", 5, click=False)
+    except AssertionError:
+        shell("input", "swipe", "160", "400", "160", "160", "300")
+        tap("HASAN TECH STUDIO", 20, click=False)
     tap("Back to settings", 20, "content-desc")
     tap("Appearance", 20)
     tap("Choose a theme", 20, click=False)

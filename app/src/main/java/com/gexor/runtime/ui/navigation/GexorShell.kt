@@ -1,7 +1,7 @@
 package com.gexor.runtime.ui.navigation
 
 import com.gexor.runtime.Diagnostics
-import com.gexor.runtime.updates.*
+import com.gexor.runtime.channel.*
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -27,13 +27,19 @@ private enum class Screen(val title: String) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun GexorShell(chat: ChatState, credentials: CredentialSettings, appearance: Appearance, updates: AppUpdates, select: (Appearance) -> Unit) {
+fun GexorShell(chat: ChatState, credentials: CredentialSettings, appearance: Appearance, updates: ChannelTools, select: (Appearance) -> Unit) {
     var screen by rememberSaveable { mutableStateOf(Screen.CHAT) }
     var fromSettings by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
     @Suppress("DEPRECATION")
     val version = remember(context) { context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty() }
-    UpdateInstaller(updates)
+    ChannelInstaller(updates)
+    LaunchedEffect(screen) {
+        if (!channelDevelopment && (screen == Screen.UPDATES || screen == Screen.REPORT)) {
+            screen = Screen.SETTINGS
+            fromSettings = false
+        }
+    }
     val drawer = rememberDrawerState(DrawerValue.Closed)
     LaunchedEffect(screen) { Diagnostics.event("screen_" + screen.name) }
     LaunchedEffect(drawer.currentValue) { Diagnostics.event("drawer_" + drawer.currentValue.name) }
@@ -97,15 +103,11 @@ fun GexorShell(chat: ChatState, credentials: CredentialSettings, appearance: App
                         else IconButton(onClick = { if (fromSettings) visit(Screen.SETTINGS) else visit(Screen.CHAT) },
                             modifier = Modifier.semantics { contentDescription = if (fromSettings) "Back to settings" else "Back to chat" }) { GexorIcon(GexorGlyph.BACK) }
                     })
-                if (screen != Screen.UPDATES && updates.available != null) {
-                    TextButton(onClick = updates::download, enabled = !updates.checking && !updates.downloading && updates.installFile == null) {
-                        Text(if (updates.downloading) "Downloading update…" else "Update available · Update now")
-                    }
-                }
+                if (screen != Screen.UPDATES) ChannelUpdateBanner(updates)
                 if (screen == Screen.CHAT) Welcome(chat, Modifier.fillMaxSize())
                 else Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(GexorSpacing.lg)) {
                     if (screen == Screen.INTEGRATION) Integration(credentials)
-                    else if (screen == Screen.UPDATES) UpdateSettings(updates)
+                    else if (screen == Screen.UPDATES) ChannelUpdateSettings(updates)
                     else if (screen == Screen.SETTINGS) {
                         SettingsHub(appearance.label, version,
                             { visit(Screen.APPEARANCE, true) }, { visit(Screen.INTEGRATION, true) },
@@ -113,7 +115,7 @@ fun GexorShell(chat: ChatState, credentials: CredentialSettings, appearance: App
                             { visit(Screen.ABOUT, true) })
                     }
                     else if (screen == Screen.ABOUT) AboutGexor(version)
-                    else if (screen == Screen.REPORT) TestReport()
+                    else if (screen == Screen.REPORT) ChannelReportSettings()
                     else AppearanceSettings(appearance, select)
                 }
             }
