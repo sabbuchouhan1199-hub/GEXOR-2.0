@@ -106,7 +106,7 @@ fun GexorShell(chat: ChatState, credentials: CredentialSettings, appearance: App
                     }
                 }
                 if (screen == Screen.CHAT) Welcome(chat, Modifier.fillMaxSize())
-                else Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp)) {
+                else Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(GexorSpacing.lg)) {
                     if (screen == Screen.INTEGRATION) Integration(credentials)
                     else if (screen == Screen.UPDATES) UpdateSettings(updates)
                     else if (screen == Screen.SETTINGS) {
