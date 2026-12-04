@@ -32,3 +32,14 @@ dependencies {
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material3:material3")
 }
+
+tasks.register("exportRuntimeDependencies") {
+    val report = layout.buildDirectory.file("reports/runtime-dependencies.txt")
+    outputs.file(report)
+    outputs.upToDateWhen { false }
+    doLast {
+        val modules = configurations.getByName("releaseRuntimeClasspath").incoming.resolutionResult.allComponents
+            .mapNotNull { it.moduleVersion }.map { "${it.group}:${it.name}:${it.version}" }.distinct().sorted()
+        report.get().asFile.apply { parentFile.mkdirs(); writeText(modules.joinToString("\n", postfix = "\n")) }
+    }
+}

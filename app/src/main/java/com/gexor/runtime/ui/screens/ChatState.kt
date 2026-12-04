@@ -12,6 +12,19 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.collect
 import java.util.UUID
 
+internal fun boundedCompletedTurns(turns: List<Message>, promptLength: Int): List<Message> {
+    val budget = (24000 - promptLength).coerceAtLeast(0)
+    var used = 0
+    var start = turns.size
+    while (start >= 2) {
+        val cost = turns[start - 2].text.length + turns[start - 1].text.length
+        if (cost > budget - used) break
+        used += cost
+        start -= 2
+    }
+    return turns.subList(start, turns.size).toList()
+}
+
 class ChatState(private val provider: AIProvider = OfflineProvider(), dispatcher: CoroutineDispatcher = Dispatchers.Main.immediate) : ViewModel() {
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
     private val session = StreamSession(scope)
@@ -48,6 +61,7 @@ class ChatState(private val provider: AIProvider = OfflineProvider(), dispatcher
         messages = (messages + prompt).takeLast(19)
         lastPrompt = prompt
         draft = ""
+        completed = boundedCompletedTurns(completed, prompt.text.length)
         session.start(provider, ProviderRequest(UUID.randomUUID().toString(), "offline-demo", completed + prompt))
     }
 

@@ -102,6 +102,18 @@ class ReportSyncTest {
         assertEquals(1, EventQueue(dir).pending().size)
     }
 
+    @Test fun queueLimitPreservesExistingAndExplicitClearRemovesPending() {
+        val isolated = File(ctx.noBackupFilesDir, "bounded-test")
+        try {
+            val queue = EventQueue(isolated, 8)
+            assertTrue(queue.append("one\n"))
+            assertFalse(queue.append("overflow\n"))
+            assertEquals("one\n", queue.pending().single().readText())
+            queue.clearPending()
+            assertTrue(queue.pending().isEmpty())
+        } finally { isolated.deleteRecursively() }
+    }
+
     @Test fun updateCacheExpiresAtThirtyMinutesAndHandlesClockRollback() {
         assertTrue(cacheIsFresh(0))
         assertTrue(cacheIsFresh(1799999))

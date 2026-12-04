@@ -35,6 +35,15 @@ object ReportSync {
             .putString("status", "Waiting for sync").commit())
         enqueue(context)
     }
+    suspend fun clearLocalReports(context: Context) = uploads.withLock {
+        synchronized(this) {
+            check(!prefs(context).getBoolean("enabled", false)) { "Disconnect first" }
+            Diagnostics.queue(context).clearPending()
+            val legacy = File(context.noBackupFilesDir, "p4-events.txt")
+            if (legacy.exists()) check(legacy.delete())
+            check(prefs(context).edit().remove("offset").remove("pendingEnd").commit())
+        }
+    }
     private fun cancelJobs(context: Context) {
         context.getSystemService(JobScheduler::class.java).apply { cancel(jobId); cancel(periodicId) }
     }
@@ -52,9 +61,9 @@ object ReportSync {
         val service = ComponentName(context, ReportJob::class.java)
         fun job(id: Int) = JobInfo.Builder(id, service).setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
         if (scheduler.getPendingJob(periodicId) == null)
-            scheduler.schedule(job(periodicId).setPeriodic(15 * 60_000L, 5 * 60_000L).setPersisted(true).build())
+            check(scheduler.schedule(job(periodicId).setPeriodic(15 * 60_000L, 5 * 60_000L).setPersisted(true).build()) == JobScheduler.RESULT_SUCCESS)
         if (scheduler.getPendingJob(jobId) == null)
-            scheduler.schedule(job(jobId).setMinimumLatency(120_000L).build())
+            check(scheduler.schedule(job(jobId).setMinimumLatency(120_000L).build()) == JobScheduler.RESULT_SUCCESS)
     }
 
     internal class HttpFailure(val status: Int, val rateLimited: Boolean = false) : Exception()

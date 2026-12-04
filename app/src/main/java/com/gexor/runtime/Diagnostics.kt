@@ -9,13 +9,21 @@ import java.util.UUID
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
-internal class EventQueue(private val dir: File) {
+internal class EventQueue(private val dir: File, private val maxBytes: Long = 4L * 1024 * 1024) {
     private val active get() = File(dir, "active.log")
 
-    @Synchronized fun append(line: String) {
+    @Synchronized fun append(line: String): Boolean {
         dir.mkdirs()
-        active.appendText(line)
+        val bytes = line.toByteArray(Charsets.UTF_8)
+        val used = dir.listFiles().orEmpty().filter { it.isFile }.sumOf { it.length() }
+        if (bytes.size.toLong() > maxBytes - used) return false // Preserve unsent and in-flight files.
+        active.appendBytes(bytes)
         if (active.length() >= 32768) seal()
+        return true
+    }
+
+    @Synchronized fun clearPending() {
+        dir.listFiles().orEmpty().filter { it == active || it.extension == "txt" }.forEach { check(it.delete()) }
     }
 
     private fun seal() {
@@ -68,7 +76,9 @@ object Diagnostics {
         val line = Instant.now().toString() + " " + code + "\n"
         writer.execute {
             try {
-                queue(context).append(line)
+                if (!queue(context).append(line)) {
+                    android.util.Log.w("GEXOR", "Local report queue full; new event omitted")
+                }
                 ReportSync.schedule(context)
             } catch (error: Exception) {
                 android.util.Log.w("GEXOR", "Device event could not be queued: " + error.javaClass.simpleName)

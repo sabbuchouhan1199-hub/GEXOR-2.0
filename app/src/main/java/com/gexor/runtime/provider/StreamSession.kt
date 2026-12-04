@@ -13,6 +13,9 @@ class StreamSession(private val scope: CoroutineScope) {
     private val current = MutableStateFlow(StreamState())
     val state = current.asStateFlow()
     private var active: Job? = null
+    private val buffer = StringBuilder()
+    private var lastPublish = 0L
+    private companion object { const val MAX_OUTPUT_CHARS = 32768 }
 
     fun start(provider: AIProvider, request: ProviderRequest) {
         if (active != null) return
@@ -23,8 +26,19 @@ class StreamSession(private val scope: CoroutineScope) {
                     if (active !== self) return@takeWhile false
                     when (event) {
                         is StreamEvent.Delta -> {
-                            current.value = StreamState(Phase.STREAMING, current.value.text + event.text)
-                            true
+                            val remaining = MAX_OUTPUT_CHARS - buffer.length
+                            buffer.append(event.text.take(remaining))
+                            val now = System.nanoTime()
+                            if (event.text.length > remaining) {
+                                finish(Phase.FAILED)
+                                false
+                            } else {
+                                if (current.value.phase != Phase.STREAMING || now - lastPublish >= 40_000_000L) {
+                                    current.value = StreamState(Phase.STREAMING, buffer.toString())
+                                    lastPublish = now
+                                }
+                                true
+                            }
                         }
                         StreamEvent.Completed, StreamEvent.Failed -> {
                             finish(if (event == StreamEvent.Completed) Phase.COMPLETED else Phase.FAILED)
@@ -40,6 +54,8 @@ class StreamSession(private val scope: CoroutineScope) {
                 if (active === self) finish(Phase.FAILED)
             }
         }
+        buffer.setLength(0)
+        lastPublish = 0L
         current.value = StreamState(Phase.SENDING)
         active = task
         task.start()
@@ -53,11 +69,12 @@ class StreamSession(private val scope: CoroutineScope) {
 
     fun reset() {
         stop()
+        buffer.setLength(0)
         current.value = StreamState()
     }
 
     private fun finish(phase: Phase) {
         active = null
-        current.value = StreamState(phase, current.value.text)
+        current.value = StreamState(phase, buffer.toString())
     }
 }

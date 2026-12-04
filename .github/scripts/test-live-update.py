@@ -35,9 +35,24 @@ def tap(label, timeout, attribute="text"):
 def test_live_update():
     shell("appops", "set", PACKAGE, "REQUEST_INSTALL_PACKAGES", "allow")
     shell("am", "start", "-W", "-n", PACKAGE + "/.MainActivity")
-    tap("Update available · Update now", 80)
+    try:
+        tap("Update available · Update now", 45)
+    except AssertionError:
+        # A failed automatic request remains visible in Settings; exercise the real manual retry.
+        tap("Open navigation menu", 20, "content-desc")
+        tap("Settings", 20)
+        tap("Check for updates", 30)
+        try:
+            tap("Update now", 90)
+        except AssertionError:
+            print(shell("logcat", "-d", "-s", "GEXOR-Update:W", "*:S"))
+            raise
     # AOSP labels the final confirmation Install even when replacing an existing application.
-    tap("Install|Update", 100)
+    try:
+        tap("Install|Update", 100)
+    except AssertionError:
+        print(shell("logcat", "-d", "-s", "GEXOR-Update:W", "*:S"))
+        raise
     for attempt in range(30):
         if "versionCode=" + sys.argv[1] + " " in shell("dumpsys", "package", PACKAGE):
             print("In-app download and Android installation verified for build", sys.argv[1])

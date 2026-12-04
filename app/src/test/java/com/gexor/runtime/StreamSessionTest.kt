@@ -49,6 +49,14 @@ class StreamSessionTest {
         assertEquals("", session.state.value.text)
     }
 
+    @Test fun oversizedOutputStopsAndPreservesBoundedPartial() = runBlocking {
+        val session = StreamSession(this)
+        session.start(AIProvider { flowOf(StreamEvent.Delta("x".repeat(40000)), StreamEvent.Completed) }, request)
+        yield()
+        assertEquals(Phase.FAILED, session.state.value.phase)
+        assertEquals(32768, session.state.value.text.length)
+    }
+
     @Test fun failedEventsExceptionsAndTruncatedStreamsKeepPartialText() = runBlocking {
         val session = StreamSession(this)
         val streams = listOf(

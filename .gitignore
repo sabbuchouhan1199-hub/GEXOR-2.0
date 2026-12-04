@@ -5,3 +5,6 @@ local.properties
 *.keystore
 .idea/
 .env
+
+# Verified wrapper binary is bootstrapped in CI.
+/gradle/wrapper/gradle-wrapper.jar

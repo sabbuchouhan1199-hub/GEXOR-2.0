@@ -53,6 +53,13 @@ class ChatStateTest {
         assertTrue(chat.messages.any { it.text == "partial" })
     }
 
+    @Test fun contextBudgetRetainsOnlyWholeRecentTurns() {
+        val turns = listOf(Message(Role.USER, "x".repeat(4000)), Message(Role.ASSISTANT, "y".repeat(18000)),
+            Message(Role.USER, "recent"), Message(Role.ASSISTANT, "answer"))
+        val bounded = com.gexor.runtime.ui.screens.boundedCompletedTurns(turns, 4000)
+        assertEquals(listOf("recent", "answer"), bounded.map { it.text })
+    }
+
     @Test fun offlineProviderEmitsDeltasAndCompletion() = runBlocking {
         val events = OfflineProvider().stream(ProviderRequest("test", "offline-demo", listOf(Message(Role.USER,"hello")))).toList()
         assertTrue(events.dropLast(1).all { it is StreamEvent.Delta })

@@ -62,6 +62,7 @@ class AppUpdates(private val app: Application) : AndroidViewModel(app) {
     }
 
     private val cache = app.getSharedPreferences("update-checks", 0)
+    private var lastAttempt = -60_000L
     fun checkAutomatically() {
         val age = System.currentTimeMillis() - cache.getLong("checkedAt", 0)
         if (cacheIsFresh(age)) {
@@ -71,7 +72,7 @@ class AppUpdates(private val app: Application) : AndroidViewModel(app) {
                 return
             }
         }
-        check()
+        if (android.os.SystemClock.elapsedRealtime() - lastAttempt >= 60_000L) check()
     }
 
     private fun showRelease(release: UpdateRelease) {
@@ -81,6 +82,7 @@ class AppUpdates(private val app: Application) : AndroidViewModel(app) {
 
     fun check() {
         if (checking || downloading || installFile != null) return
+        lastAttempt = android.os.SystemClock.elapsedRealtime()
         checking = true
         status = "Checking for updates…"
         viewModelScope.launch {
@@ -88,6 +90,10 @@ class AppUpdates(private val app: Application) : AndroidViewModel(app) {
                 val release = withContext(Dispatchers.IO) {
                     val http = connection("https://api.github.com/repos/$repo/releases/latest")
                     try {
+                        http.setRequestProperty("Accept", "application/vnd.github+json")
+                        http.setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
+                        val code = http.responseCode
+                        if (code !in 200..299) throw java.io.IOException("Release HTTP $code")
                         val json = http.inputStream.bufferedReader().use { it.readText() }
                         parseRelease(JSONObject(json)).also {
                             cache.edit().putString("release", json).putLong("checkedAt", System.currentTimeMillis()).apply()
@@ -96,7 +102,10 @@ class AppUpdates(private val app: Application) : AndroidViewModel(app) {
                 }
                 showRelease(release)
             } catch (e: CancellationException) { throw e }
-            catch (_: Exception) { status = "Could not check for updates. Try again." }
+            catch (error: Exception) {
+                android.util.Log.w("GEXOR-Update", "Release check failed: " + error.javaClass.simpleName + " " + (error.message?.take(160) ?: ""))
+                status = "Could not check for updates. Try again."
+            }
             finally { checking = false }
         }
     }
@@ -111,7 +120,10 @@ class AppUpdates(private val app: Application) : AndroidViewModel(app) {
                 installFile = withContext(Dispatchers.IO) { fetchApk(release) }
                 status = "Ready to install"
             } catch (e: CancellationException) { throw e }
-            catch (_: Exception) { status = "Could not download or verify the update. Try again." }
+            catch (error: Exception) {
+                android.util.Log.w("GEXOR-Update", "Update download failed: " + error.javaClass.simpleName)
+                status = "Could not download or verify the update. Try again."
+            }
             finally { downloading = false }
         }
     }

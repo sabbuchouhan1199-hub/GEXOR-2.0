@@ -16,6 +16,7 @@ fun TestReport() {
     val scope = rememberCoroutineScope()
     var token by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
+    var confirmClear by remember { mutableStateOf(false) }
     var enabled by remember { mutableStateOf(prefs.getBoolean("enabled", false)) }
     var status by remember { mutableStateOf(prefs.getString("status", "") ?: "") }
     DisposableEffect(prefs) {
@@ -64,5 +65,19 @@ fun TestReport() {
             finally { busy = false }
         }
     }) { Text("Disconnect") }
+    if (!enabled) TextButton(enabled = !busy, onClick = { confirmClear = true }) { Text("Clear pending local reports") }
+    if (confirmClear) AlertDialog(onDismissRequest = { confirmClear = false },
+        title = { Text("Clear pending reports?") },
+        text = { Text("Deletes queued reports from this phone only. Already uploaded GitHub reports remain. New local events may still be recorded.") },
+        confirmButton = { TextButton(onClick = {
+            confirmClear = false
+            busy = true
+            scope.launch {
+                try { withContext(Dispatchers.IO) { ReportSync.clearLocalReports(context) }; status = "Pending local reports cleared." }
+                catch (_: Exception) { status = "Could not clear pending reports." }
+                finally { busy = false }
+            }
+        }) { Text("Clear") } }, dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Cancel") } })
+    Text("Local queue limit: 4 MiB. New events are omitted when full.")
     Text(status)
 }
