@@ -55,6 +55,23 @@ fun TestReport() {
         saved == false -> "No saved GitHub token"
         else -> "Checking saved token…"
     })
+            if (enabled && saved == true) OutlinedButton(modifier = Modifier.fillMaxWidth(), enabled = !busy, onClick = {
+                busy = true
+                scope.launch {
+                    try { withContext(Dispatchers.IO) { ReportSync.upload(context) } }
+                    catch (e: CancellationException) { throw e }
+                    catch (_: Exception) { status = "Could not retry saved connection." }
+                    finally { busy = false }
+                }
+            }) { Text("Retry saved connection") }
+            if (enabled) TextButton(modifier = Modifier.fillMaxWidth(), enabled = !busy, onClick = {
+                busy = true
+                scope.launch {
+                    try { withContext(Dispatchers.IO) { ReportSync.disconnect(context) } }
+                    catch (_: Exception) { status = "Could not finish disconnecting. Check local storage and retry." }
+                    finally { busy = false }
+                }
+            }) { Text("Disconnect") }
             HorizontalDivider()
             Text("Last successful report sync", style = MaterialTheme.typography.labelLarge)
             Text(lastSync?.let { value -> runCatching { java.time.Instant.parse(value).atZone(java.time.ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern("dd MMM yyyy, HH:mm:ss")) }.getOrDefault(value) } ?: "Not recorded")
@@ -92,23 +109,6 @@ fun TestReport() {
             finally { busy = false }
         }
     }) { Text(if (enabled && saved == true) "Replace token" else if (reconnect) "Reconnect" else "Enable automatic sync") }
-    if (enabled && saved == true) TextButton(enabled = !busy, onClick = {
-        busy = true
-        scope.launch {
-            try { withContext(Dispatchers.IO) { ReportSync.upload(context) } }
-            catch (e: CancellationException) { throw e }
-            catch (_: Exception) { status = "Could not retry saved connection." }
-            finally { busy = false }
-        }
-    }) { Text("Retry saved connection") }
-    if (enabled) TextButton(enabled = !busy, onClick = {
-        busy = true
-        scope.launch {
-            try { withContext(Dispatchers.IO) { ReportSync.disconnect(context) } }
-            catch (_: Exception) { status = "Could not finish disconnecting. Check local storage and retry." }
-            finally { busy = false }
-        }
-    }) { Text("Disconnect") }
     if (!enabled) TextButton(enabled = !busy, onClick = { confirmClear = true }) { Text("Clear pending local reports") }
     if (confirmClear) AlertDialog(onDismissRequest = { confirmClear = false },
         title = { Text("Clear pending reports?") },
