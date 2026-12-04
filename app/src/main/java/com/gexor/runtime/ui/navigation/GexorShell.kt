@@ -12,11 +12,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.foundation.shape.RectangleShape
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.text.style.TextAlign
 import com.gexor.runtime.ui.theme.GexorSpacing
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.unit.dp
 import com.gexor.runtime.data.preferences.Appearance
 import com.gexor.runtime.ui.components.*
 import com.gexor.runtime.ui.screens.*
