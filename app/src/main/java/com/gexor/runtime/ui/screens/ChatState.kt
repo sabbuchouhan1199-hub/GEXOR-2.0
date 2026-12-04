@@ -1,11 +1,15 @@
 package com.gexor.runtime.ui.screens
 
+import com.gexor.runtime.Diagnostics
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import com.gexor.runtime.provider.*
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.collect
 import java.util.UUID
 
 class ChatState : ViewModel() {
@@ -23,10 +27,15 @@ class ChatState : ViewModel() {
     val canSend get() = draft.isNotBlank() && !busy
     val hasContent get() = draft.isNotEmpty() || messages.isNotEmpty()
 
+    init {
+        scope.launch { stream.map { it.phase }.distinctUntilChanged().collect { Diagnostics.event("chat_" + it.name) } }
+    }
+
     fun edit(text: String) { draft = text.take(4000) }
 
     fun send() {
         if (!canSend) return
+        Diagnostics.event("send")
         val previous = stream.value.text
         if (previous.isNotEmpty()) messages = messages + Message(Role.ASSISTANT, previous)
         messages = (messages + Message(Role.USER, draft)).takeLast(19)
@@ -34,10 +43,11 @@ class ChatState : ViewModel() {
         session.start(provider, ProviderRequest(UUID.randomUUID().toString(), "offline-demo", messages.takeLast(19)))
     }
 
-    fun stop() { session.stop() }
+    fun stop() { Diagnostics.event("stop"); session.stop() }
     fun requestNewChat() { confirmDiscard = hasContent }
-    fun keepDraft() { confirmDiscard = false }
+    fun keepDraft() { Diagnostics.event("keep_chat"); confirmDiscard = false }
     fun discard() {
+        Diagnostics.event("discard_chat")
         session.stop()
         session.reset()
         messages = emptyList()

@@ -1,5 +1,6 @@
 package com.gexor.runtime.ui.navigation
 
+import com.gexor.runtime.Diagnostics
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
@@ -19,7 +20,7 @@ import com.gexor.runtime.ui.screens.*
 import kotlinx.coroutines.launch
 
 private enum class Screen(val title: String) {
-    CHAT("Welcome"), INTEGRATION("AI integration"), APPEARANCE("Appearance")
+    CHAT("Welcome"), INTEGRATION("AI integration"), APPEARANCE("Appearance"), REPORT("Test report")
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -27,6 +28,8 @@ private enum class Screen(val title: String) {
 fun GexorShell(chat: ChatState, credentials: CredentialSettings, appearance: Appearance, select: (Appearance) -> Unit) {
     var screen by rememberSaveable { mutableStateOf(Screen.CHAT) }
     val drawer = rememberDrawerState(DrawerValue.Closed)
+    LaunchedEffect(screen) { Diagnostics.event("screen_" + screen.name) }
+    LaunchedEffect(drawer.currentValue) { Diagnostics.event("drawer_" + drawer.currentValue.name) }
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
     fun closeDrawer() { scope.launch { drawer.close() } }
@@ -40,6 +43,7 @@ fun GexorShell(chat: ChatState, credentials: CredentialSettings, appearance: App
                 Brand(compact = true)
                 Spacer(Modifier.height(24.dp))
                 NavigationDrawerItem(label = { Text("New chat") }, selected = false, onClick = {
+                    Diagnostics.event("new_chat")
                     if (!chat.hasContent) visit(Screen.CHAT)
                     else { closeDrawer(); chat.requestNewChat() }
                 })
@@ -49,6 +53,8 @@ fun GexorShell(chat: ChatState, credentials: CredentialSettings, appearance: App
                     Modifier.padding(start = 16.dp, end = 12.dp, bottom = 16.dp),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodySmall)
+                NavigationDrawerItem(label = { Text("Test report") },
+                    selected = screen == Screen.REPORT, onClick = { visit(Screen.REPORT) })
                 HorizontalDivider()
                 NavigationDrawerItem(label = { Text("Appearance") },
                     selected = screen == Screen.APPEARANCE, onClick = { visit(Screen.APPEARANCE) })
@@ -79,6 +85,7 @@ fun GexorShell(chat: ChatState, credentials: CredentialSettings, appearance: App
                 if (screen == Screen.CHAT) Welcome(chat, Modifier.fillMaxSize())
                 else Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp)) {
                     if (screen == Screen.INTEGRATION) Integration(credentials)
+                    else if (screen == Screen.REPORT) TestReport()
                     else AppearanceSettings(appearance, select)
                 }
             }

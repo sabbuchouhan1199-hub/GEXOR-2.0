@@ -24,6 +24,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         val splash = installSplashScreen()
         super.onCreate(savedInstanceState)
+        Diagnostics.initialize(this)
+        Diagnostics.event("activity_create_orientation_" + resources.configuration.orientation)
         if (savedInstanceState == null) splash.revealWordmark()
         val preferences = AppearancePreferences(this)
         setContent {
@@ -40,10 +42,24 @@ class MainActivity : ComponentActivity() {
             }
             GexorTheme(dark) {
                 GexorShell(chat, credentials, appearance) {
+                    Diagnostics.event("appearance_" + it.name)
                     preferences.write(it)
                     appearance = it
                 }
             }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        Diagnostics.event("activity_start")
+    }
+    override fun onStop() {
+        Diagnostics.event("activity_stop")
+        super.onStop()
+    }
+    override fun onDestroy() {
+        Diagnostics.event(if (isChangingConfigurations) "activity_recreate" else "activity_destroy")
+        super.onDestroy()
     }
 }

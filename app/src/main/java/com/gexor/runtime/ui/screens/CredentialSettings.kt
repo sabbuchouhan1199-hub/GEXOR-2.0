@@ -1,5 +1,6 @@
 package com.gexor.runtime.ui.screens
 
+import com.gexor.runtime.Diagnostics
 import android.app.Application
 import androidx.compose.runtime.*
 import androidx.lifecycle.AndroidViewModel
@@ -21,12 +22,12 @@ class CredentialSettings(app: Application) : AndroidViewModel(app) {
     var error by mutableStateOf(false)
         private set
 
-    init { update {} }
+    init { update("check") {} }
 
-    fun save(value: String) = update { vault.save(value) }
-    fun remove() = update { vault.remove() }
+    fun save(value: String) = update("save") { vault.save(value) }
+    fun remove() = update("remove") { vault.remove() }
 
-    private fun update(operation: () -> Unit) {
+    private fun update(action: String, operation: () -> Unit) {
         if (busy) return
         busy = true
         error = false
@@ -41,7 +42,10 @@ class CredentialSettings(app: Application) : AndroidViewModel(app) {
             } catch (_: Exception) {
                 status = KeyStatus.UNKNOWN
                 error = true
-            } finally { busy = false }
+            } finally {
+                Diagnostics.event("credential_" + action + "_" + status.name)
+                busy = false
+            }
         }
     }
 }
