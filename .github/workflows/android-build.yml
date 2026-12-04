@@ -58,19 +58,16 @@ jobs:
         run: |
           apk=app/build/outputs/apk/debug/app-debug.apk
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump permissions "$apk" > "$RUNNER_TEMP/apk-permissions"
-          if grep -Fq "android.permission.INTERNET" "$RUNNER_TEMP/apk-permissions"; then
-            echo "Offline APK contains INTERNET permission"
-            exit 1
-          fi
+          grep -Fq "android.permission.INTERNET" "$RUNNER_TEMP/apk-permissions"
           mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk dist/GEXOR-P4-TEST.apk
+          cp app/build/outputs/apk/debug/app-debug.apk dist/GEXOR-P4-AUTOSYNC.apk
           cd dist
-          sha256sum GEXOR-P4-TEST.apk > SHA256SUMS
+          sha256sum GEXOR-P4-AUTOSYNC.apk > SHA256SUMS
           sha256sum -c SHA256SUMS
           cat SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
-          name: GEXOR-P4-TEST-APK
+          name: GEXOR-P4-AUTOSYNC-APK
           path: dist/
           if-no-files-found: error
           retention-days: 14

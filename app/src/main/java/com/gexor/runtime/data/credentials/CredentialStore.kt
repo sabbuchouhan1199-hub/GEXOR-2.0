@@ -11,10 +11,10 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-class CredentialStore(context: Context) {
-    private val path = File(context.noBackupFilesDir, "gemini-credential")
+class CredentialStore(context: Context, diagnostics: Boolean = false) {
+    private val path = File(context.noBackupFilesDir, if (diagnostics) "report-credential" else "gemini-credential")
     private val file = AtomicFile(path)
-    private val alias = "gexor.gemini.v1"
+    private val alias = if (diagnostics) "gexor.report.v1" else "gexor.gemini.v1"
 
     // Multiple activity owners may briefly coexist. Serialize file and key operations.
     private companion object { val lock = Any() }
@@ -30,19 +30,25 @@ class CredentialStore(context: Context) {
         return generator.generateKey()
     }
 
-    fun isSaved(): Boolean = synchronized(lock) {
+    fun isSaved(): Boolean = withValue { it != null }
+
+    fun <T> withValue(use: (ByteArray?) -> T): T {
+        val plain = decrypt()
+        return try { use(plain) } finally { plain?.fill(0) }
+    }
+
+    private fun decrypt(): ByteArray? = synchronized(lock) {
         val bytes = try {
             file.readFully()
         } catch (e: java.io.FileNotFoundException) {
             if (path.exists() || File(path.path + ".bak").exists()) throw e
-            return@synchronized false
+            return@synchronized null
         }
         require(bytes.size in 29..16412)
         val key = requireNotNull(keyStore().getKey(alias, null))
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, bytes, 0, 12))
-        val plain = cipher.doFinal(bytes, 12, bytes.size - 12)
-        try { plain.isNotEmpty() } finally { plain.fill(0) }
+        cipher.doFinal(bytes, 12, bytes.size - 12)
     }
 
     fun save(value: String) = synchronized(lock) {

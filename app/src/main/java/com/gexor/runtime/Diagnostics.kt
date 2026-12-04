@@ -9,9 +9,11 @@ import java.time.Instant
 /** Callers supply fixed event codes only. Never pass user or provider text. */
 object Diagnostics {
     private var journal: File? = null
+    private var app: Context? = null
 
     @Synchronized fun initialize(context: Context) {
         if (journal != null) return
+        app = context.applicationContext
         journal = File(context.noBackupFilesDir, "p4-events.txt")
         event("process_start_android_" + Build.VERSION.SDK_INT)
         val previous = Thread.getDefaultUncaughtExceptionHandler()
@@ -30,6 +32,7 @@ object Diagnostics {
     @Synchronized internal fun event(code: String) {
         try {
             journal?.appendText(Instant.now().toString() + " " + code + "\n")
+            app?.let { ReportSync.schedule(it) }
         } catch (_: java.io.IOException) {
             // A full filesystem should not prevent offline chat.
         }

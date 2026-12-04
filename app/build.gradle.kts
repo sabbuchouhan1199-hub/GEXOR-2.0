@@ -10,9 +10,9 @@ android {
         applicationId = "com.gexor.runtime"
         minSdk = 26
         targetSdk = 36
-        versionCode = 5
+        versionCode = 6
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionName = "1.0.0-alpha.5"
+        versionName = "1.0.0-alpha.6"
     }
     buildFeatures { compose = true }
     compileOptions {

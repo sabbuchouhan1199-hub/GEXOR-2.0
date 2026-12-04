@@ -1,48 +1,67 @@
 package com.gexor.runtime.ui.screens
 
-import android.content.Intent
-import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
-import com.gexor.runtime.Diagnostics
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import com.gexor.runtime.ReportSync
+import com.gexor.runtime.data.credentials.CredentialStore
+import kotlinx.coroutines.*
 
 @Composable
 fun TestReport() {
-    val context = LocalContext.current
-    var status by remember { mutableStateOf("") }
-    fun openIssue(body: String) {
-        val link = Uri.parse("https://github.com/sabbuchouhan1199-hub/GEXOR-CGDS/issues/new")
-            .buildUpon().appendQueryParameter("title", "P4 offline device report")
-            .appendQueryParameter("body", body).build()
-        try {
-            context.startActivity(Intent(Intent.ACTION_VIEW, link))
-        } catch (_: android.content.ActivityNotFoundException) {
-            status = "Open GEXOR-CGDS on GitHub and create an issue with the saved report."
+    val context = LocalContext.current.applicationContext
+    val prefs = remember { ReportSync.prefs(context) }
+    val scope = rememberCoroutineScope()
+    var token by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var enabled by remember { mutableStateOf(prefs.getBoolean("enabled", false)) }
+    var status by remember { mutableStateOf(prefs.getString("status", "") ?: "") }
+    DisposableEffect(prefs) {
+        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == "status") status = prefs.getString(key, "") ?: ""
         }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
     }
-    val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
-        if (uri != null) {
+    Text("Automatic test reports", style = MaterialTheme.typography.titleLarge)
+    Text("GEXOR-CGDS · Private GitHub repository")
+    Text("Connect once using a fine-grained GitHub token for GEXOR-CGDS with Contents read and write. App events sync when online. Chat text and keys stay out of reports.")
+    TextButton(onClick = {
+        val uri = android.net.Uri.parse("https://github.com/settings/personal-access-tokens/new")
+            .buildUpon().appendQueryParameter("name", "GEXOR device reports")
+            .appendQueryParameter("target_name", "sabbuchouhan1199-hub")
+            .appendQueryParameter("contents", "write").build()
+        try {
+            context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, uri)
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (_: android.content.ActivityNotFoundException) { status = "Open GitHub fine-grained token settings in a browser." }
+    }) { Text("Create token on GitHub") }
+    OutlinedTextField(token, { token = it }, label = { Text("GitHub token") }, singleLine = true,
+        visualTransformation = PasswordVisualTransformation(),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
+    Button(enabled = !busy && token.isNotBlank(), onClick = {
+        val value = token.trim()
+        token = ""
+        busy = true
+        scope.launch {
             try {
-                requireNotNull(context.contentResolver.openOutputStream(uri)).use { Diagnostics.export(it) }
-                status = "Saved. Attach the text file to the GitHub issue and submit."
-                openIssue("Attach the saved GEXOR-P4-report.txt here before submitting.")
-            } catch (_: Exception) {
-                status = "Could not save report. Choose a writable folder and try again."
-            }
+                withContext(Dispatchers.IO) {
+                    CredentialStore(context, diagnostics = true).save(value)
+                    check(prefs.edit().putBoolean("enabled", true).putString("status", "Waiting for sync").commit())
+                    ReportSync.schedule(context)
+                }
+                enabled = true
+            } catch (_: Exception) { status = "Could not enable sync." }
+            finally { busy = false }
         }
-    }
-    Text("P4 offline test report", style = MaterialTheme.typography.titleLarge)
-    Text("Includes app events since this test build was installed. Chat text and keys are excluded. Review and submit in the private GEXOR-CGDS repository.")
-    Button(onClick = {
-        try {
-            val report = Diagnostics.shortReport()
-            if (report == null) save.launch("GEXOR-P4-report.txt")
-            else openIssue("GEXOR 1.0.0-alpha.5 · P4 offline\n\n" + report)
-        } catch (_: Exception) { status = "Could not read report." }
-    }) { Text("Share test report") }
-    Text("For longer reports, save the file when prompted, then attach it to the issue.")
-    if (status.isNotEmpty()) Text(status)
+    }) { Text(if (enabled) "Update connection" else "Enable automatic sync") }
+    if (enabled) TextButton(enabled = !busy, onClick = {
+        prefs.edit().putBoolean("enabled", false).putString("status", "Disconnected").apply()
+        enabled = false
+        CredentialStore(context, diagnostics = true).remove()
+    }) { Text("Disconnect") }
+    Text(status)
 }
