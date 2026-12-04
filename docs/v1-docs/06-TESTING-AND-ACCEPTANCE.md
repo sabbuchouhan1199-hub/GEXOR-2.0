@@ -18,3 +18,6 @@ Revision 0.3 | No tests claimed yet.
 | T16 | CI pinned stack build, minSdk 26, APK download and physical install |
 | T17 | Temporary conversation only; no history or backup |
 T13/T14 persistent history tests deferred. Fake provider and synthetic credentials first. Record commit, runner, device/OS, date and actual result. Debug-signature changes may require clean install; warn user. Release requires actual build, physical device tests, mandatory functional/security evidence and founder acceptance. No live API eligibility or provider compatibility presumed.
+
+## Current evidence — 1.0.1 / build 123
+The original revision 0.3 table describes planned tests, not current outcomes. See [09 — Foundation acceptance](09-FOUNDATION-ACCEPTANCE-AND-HANDOFF.md) for actual CI and device evidence, deferred coverage and limitations. Foundation gates are accepted for the next V1 increment; live provider and persistent history are not accepted features.

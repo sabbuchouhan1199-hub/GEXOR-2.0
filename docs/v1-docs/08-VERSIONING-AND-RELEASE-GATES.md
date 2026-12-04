@@ -11,3 +11,6 @@ Owner direction, 2026-12-04: sanitize all three repositories before moving forwa
 - Branch protection excluded. Signing backup verification and full historical secret scanning remain owner/administrative tasks.
 
 Repository roles: GEXOR-2.0 is the active native Android implementation and requirement authority; gexor-docs is the preserved long-term architecture reference; GEXOR-CGDS is private diagnostics evidence only.
+
+## Baseline closure
+Build 123 (1.0.1) was published and matching physical-device reports received on 2026-12-04. See [09](09-FOUNDATION-ACCEPTANCE-AND-HANDOFF.md). Next planned milestone 1.0.2, with scope approval before code changes. V2 remains deferred.

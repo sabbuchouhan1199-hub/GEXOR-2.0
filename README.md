@@ -12,3 +12,5 @@ bash .github/scripts/bootstrap-wrapper.sh
 ```
 
 GitHub Actions performs signed release validation. Do not commit secrets, device reports or signing material. [Security policy](SECURITY.md).
+
+**Accepted foundation:** [GEXOR 1.0.1 / build 123](https://github.com/sabbuchouhan1199-hub/GEXOR-2.0/releases/tag/build-123). [Verification and handoff](docs/v1-docs/09-FOUNDATION-ACCEPTANCE-AND-HANDOFF.md). Next milestone 1.0.2.

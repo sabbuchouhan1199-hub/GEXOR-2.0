@@ -12,4 +12,4 @@ Native Android foundation for the provider-independent GEXOR runtime vision.
 
 V1 documents are the active Android requirements. Historical phase/revision statements are retained for traceability; current verified status and the version policy govern ongoing work. All UI/UX changes remain V1 through 1.10.10. No credentials or personal chats in commits.
 
-Verified historical baseline: signed build 122 (display version 1.1.0), offline chat, encrypted credentials, private build-labelled diagnostics and signed updates. Owner-confirmed GitHub token restoration on Build 122. Next sanitized baseline is 1.0.1 with a higher independent build number; validation pending.
+Accepted foundation baseline: signed build 123 (1.0.1), automated gates passed and build-labelled physical smoke evidence received. Build 122 remains historical evidence. [Foundation acceptance and next-phase handoff](v1-docs/09-FOUNDATION-ACCEPTANCE-AND-HANDOFF.md).
