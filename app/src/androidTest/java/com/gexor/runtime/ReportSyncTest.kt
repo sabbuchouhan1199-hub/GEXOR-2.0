@@ -59,6 +59,46 @@ class ReportSyncTest {
         assertTrue(EventQueue(dir).pending().isEmpty())
     }
 
+    @Test fun pendingBuildsStaySeparateAcrossUpgradeAndRetry() = runBlocking {
+        val queue = Diagnostics.queue(ctx)
+        queue.append("legacy\n")
+        queue.append("build=121 version=1.1.0 old\n", 121)
+        queue.append("build=122 version=1.1.0 new\n", 122)
+        val remote = mutableMapOf<String, String>()
+        assertTrue(ReportSync.upload(ctx) { _, path, _, body ->
+            if (path.isEmpty()) JSONObject().put("private", true) else {
+                remote[path] = body!!.getString("content")
+                throw IOException("ack lost")
+            }
+        })
+        val first = remote.keys.single()
+        assertFalse(ReportSync.upload(ctx) { _, path, _, body ->
+            when {
+                path.isEmpty() -> JSONObject().put("private", true)
+                body == null -> JSONObject().put("content", remote.getValue(path))
+                remote.containsKey(path) -> throw ReportSync.HttpFailure(422)
+                else -> { remote[path] = body.getString("content"); JSONObject() }
+            }
+        })
+        assertTrue(remote.containsKey(first))
+        assertEquals(3, remote.size)
+        val install = prefs.getString("install", "")!!
+        val decoded = remote.mapValues { String(Base64.decode(it.value, Base64.DEFAULT)) }
+        assertEquals("legacy\n", decoded.entries.single { it.key.startsWith("/contents/reports/$install/") }.value)
+        assertEquals("build=121 version=1.1.0 old\n", decoded.entries.single { it.key.startsWith("/contents/reports/build-121/$install/") }.value)
+        assertEquals("build=122 version=1.1.0 new\n", decoded.entries.single { it.key.startsWith("/contents/reports/build-122/$install/") }.value)
+        assertTrue(queue.pending().isEmpty())
+    }
+
+    @Test fun versionedQueueClearRemovesAllBuilds() {
+        val queue = Diagnostics.queue(ctx)
+        queue.append("old\n", 121)
+        queue.append("new\n", 122)
+        queue.append("legacy\n")
+        queue.clearPending()
+        assertTrue(queue.pending().isEmpty())
+    }
+
     @Test fun retainsOriginalPathsWhenMigratingLegacyCursor() {
         legacy.writeText("abc\ndef\nghi\n")
         prefs.edit().putLong("offset", 4).putLong("pendingEnd", 8).commit()

@@ -36,4 +36,12 @@ grep -F "versionCode=$((100 + GITHUB_RUN_NUMBER)) " "$RUNNER_TEMP/package-after"
 adb shell am start -W -n "$pkg/.MainActivity"
 adb shell test -s "$dir/no_backup/report-credential"
 python3 .github/scripts/test-live-update.py verify
+# Verify the newly installed package labels its own events, rather than the previous release.
+code=$((100 + GITHUB_RUN_NUMBER))
+for attempt in {1..20}; do
+    if adb shell "grep -F 'build=$code version=' '$dir/no_backup/event-queue/build-$code.log'" >/dev/null 2>&1; then break; fi
+    sleep 1
+done
+adb shell "grep -F 'build=$code version=' '$dir/no_backup/event-queue/build-$code.log'" >/dev/null
+echo "New runtime events carry installed build $code."
 echo "In-place upgrade preserved pending event files, theme, report configuration and encrypted token."

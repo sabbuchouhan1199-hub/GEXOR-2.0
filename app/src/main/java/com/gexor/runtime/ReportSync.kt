@@ -135,6 +135,12 @@ object ReportSync {
         check(file.delete())
     }
 
+    internal fun reportPath(install: String, name: String): String {
+        val build = Regex("^build-([1-9][0-9]*)-[0-9]+-[0-9a-f-]+\\.txt$").matchEntire(name)?.groupValues?.get(1)
+        // Do not move existing unversioned paths: they may already have been accepted remotely.
+        return if (build == null) "/contents/reports/$install/$name" else "/contents/reports/build-$build/$install/$name"
+    }
+
     suspend fun upload(context: Context): Boolean = upload(context, ::request)
 
     internal suspend fun upload(context: Context, exchange: (Long, String, String, JSONObject?) -> JSONObject): Boolean = uploads.withLock {
@@ -161,8 +167,9 @@ object ReportSync {
                 var sent = false
                 fun send(name: String, batch: ByteArray) {
                     job.ensureActive()
-                    val path = "/contents/reports/" + install + "/" + name
-                    val payload = JSONObject().put("message", "Save device events")
+                    val path = reportPath(install, name)
+                    val label = path.removePrefix("/contents/reports/").substringBefore("/").takeIf { it.startsWith("build-") } ?: "legacy-unversioned"
+                    val payload = JSONObject().put("message", "Save device events [$label]")
                         .put("content", Base64.encodeToString(batch, Base64.NO_WRAP))
                     try { exchange(epoch, path, token, payload) }
                     catch (e: HttpFailure) {
