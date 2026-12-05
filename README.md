@@ -1,6 +1,6 @@
 # GEXOR 2.0
 
-Native Android offline AI runtime. Active V1 foundation and future UI/UX changes.
+Native Android chat app with live Gemini and an offline demo.
 See [current documentation](docs/README.md) and [release policy](docs/v1-docs/08-VERSIONING-AND-RELEASE-GATES.md).
 The original platform architecture is retained in [gexor-docs](https://github.com/sabbuchouhan1199-hub/gexor-docs); private reports are separate.
 
@@ -13,4 +13,4 @@ bash .github/scripts/bootstrap-wrapper.sh
 
 GitHub Actions performs signed release validation. Do not commit secrets, device reports or signing material. [Security policy](SECURITY.md).
 
-**Accepted foundation:** [GEXOR 1.0.1 / build 123](https://github.com/sabbuchouhan1199-hub/GEXOR-2.0/releases/tag/build-123). [Verification and handoff](docs/v1-docs/09-FOUNDATION-ACCEPTANCE-AND-HANDOFF.md). Next milestone 1.0.2.
+**Accepted personal release** · [V1.0.3 build 141](https://github.com/sabbuchouhan1199-hub/GEXOR-2.0/releases/tag/build-141). [Device verification and acceptance](docs/v1-docs/15-V1.0.3-LIVE-GEMINI.md).

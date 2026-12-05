@@ -117,3 +117,7 @@ Build 122 (historical version 1.1.0), commit 940b895, Actions run 47345525633: 1
 
 ### Foundation closure — Build 123 / 1.0.1 (2026-12-04)
 CI run 47349230767 completed successfully, including 10 JVM tests, 15 instrumentation tests, source hygiene, zero OSV matches across 103 runtime components, signed upgrade with both credentials readable and API 26 smoke. Physical build-labelled reports captured 29 events from 19:39:50 to 19:40:40 IST: two process starts, two saved Gemini checks, one successful offline stream, no recorded crashes or failed requests, two uploaded batches. Same installation ID as build 122. Owner confirmed no GitHub token re-entry on build 122; build 123 connection working, re-entry not independently recorded. Accepted for next V1 phase; residual security/backup and scope limitations documented in [09](09-FOUNDATION-ACCEPTANCE-AND-HANDOFF.md). Next milestone 1.0.2, not V2.
+
+### P9 closure · V1.0.3 build 141 (2026-12-05)
+
+Live Gemini and the word-by-word chat refinements passed the Oppo A54 checklist. See the [acceptance record](15-V1.0.3-LIVE-GEMINI.md) for CI, build-labelled diagnostics and device observations. Build 141 is the current accepted personal baseline.

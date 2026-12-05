@@ -22,4 +22,6 @@ Accepted foundation baseline: signed build 123 (1.0.1), automated gates passed a
 
 - [13 — V1.0.2 UI polish](v1-docs/13-V1.0.2-UI-POLISH.md): approved refinements and execution status.
 
-- [14 — V1.0.2 Polish final acceptance](v1-docs/14-V1.0.2-POLISH-ACCEPTANCE-AND-HANDOFF.md): **current accepted baseline, build 138**. Supersedes build 133 as current baseline; prior records remain historical.
+- [14 — V1.0.2 Polish final acceptance](v1-docs/14-V1.0.2-POLISH-ACCEPTANCE-AND-HANDOFF.md): accepted build 138 (historical).
+
+- [15 — V1.0.3 live Gemini and final acceptance](v1-docs/15-V1.0.3-LIVE-GEMINI.md). **Current accepted personal build: 141.**
