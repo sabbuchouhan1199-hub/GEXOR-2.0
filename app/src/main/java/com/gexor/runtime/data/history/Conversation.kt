@@ -30,8 +30,9 @@ internal const val REFERENCE_LIMIT = 1800
 private val recallIntent = Regex(
     """(?iu)\b(?:previous|prior|past|earlier|other|last|old|yesterday'?s?)\s+(?:(?:\w+)\s+){0,3}(?:chats?|conversations?|discussion|plan|session)\b|\b(?:what|which|how) (?:did|had) (?:we|i|you) (?:decide|discuss|say|mention|agree|plan)|\b(?:we|i) (?:discussed|mentioned|decided|talked about) (?:before|earlier|yesterday)|\b(?:yaad hai|pichh?l[iea]|pichl[iea]|pur[ai]+n[iea]|pehle|kal|last|wali|wala)\b.{0,50}\b(?:chat|baat|plan|decide|discuss|bola|kaha|btaya|bataya|continue)\b|\b(?:chat|plan)\b.{0,24}\b(?:mein|me|wala|wali)\b.{0,35}\b(?:decide|kaha|bola|discuss|tha|thi)\b|(?:पिछल|पुरान|कल की|कल का|याद है).{0,50}(?:चैट|बात|प्लान|तय|कहा|बताया)"""
 )
-internal fun requestsHistory(prompt: String) = recallIntent.containsMatchIn(prompt)
-private val filler = tokens("what did we i you about for the a an in of on my me our and from previous last past old chat chats conversation earlier yesterday discuss discussed decide decided say plan continue was is tell which topic remember k kal pichhli pichli pichle purani apni mere meri humne hamne kya tha thi the hai wala wali wale mein se par karo karna ki ka ke ko ne baat hua huaa पिछली चैट में क्या था की का के हमने तय").toSet()
+private val declineHistory = Regex("""(?i)(?:ignore|skip|forget|without|do not use|don't use|don’t use).{0,45}(?:chats?|history|conversation)|(?:chat|history|बात|चैट).{0,35}(?:mat dekh|mat use|mat lena|ignore kar|मत देख|मत लो)""")
+internal fun requestsHistory(prompt: String) = recallIntent.containsMatchIn(prompt) && !declineHistory.containsMatchIn(prompt)
+private val filler = tokens("what did we i you about recap summarize summary tell show remind retrieve recall for the a an in of on my me our and from previous last past old chat chats conversation earlier yesterday discuss discussed decide decided say plan discussed talking baare bare tha thi bolo batao btana batana dikhao dekho bata continue was is tell which topic remember k kal pichhli pichli pichle purani apni mere meri humne hamne kya tha thi the hai wala wali wale mein se par karo karna ki ka ke ko ne baat hua huaa पिछली चैट में क्या था की का के हमने तय").toSet()
 
 data class Passage(val chatId: String, val text: String, val score: Int)
 internal fun bestPassage(prompt: String, header: ChatHeader, turns: Sequence<ChatTurn>): Passage? {
