@@ -39,7 +39,10 @@ private fun HistoryStore.view(id: String?, target: String? = null): SavedView {
     val slice = if (id != null && anchor != null && turns.none { it.id == anchor }) pageAt(id,anchor).takeIf { it.isNotEmpty() } else null
     return SavedView(id,turns,draft(id),anchor,slice)
 }
-private fun HistoryStore.workspace(): SavedWorkspace = SavedWorkspace(headers(),recallEnabled(),view(active()))
+private fun HistoryStore.workspace(): SavedWorkspace {
+    recoverInterrupted()
+    return SavedWorkspace(headers(),recallEnabled(),view(active()))
+}
 
 class ChatState(private var provider: AIProvider = OfflineProvider(), dispatcher: CoroutineDispatcher = Dispatchers.Main.immediate) : ViewModel() {
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
@@ -54,6 +57,7 @@ class ChatState(private var provider: AIProvider = OfflineProvider(), dispatcher
     private var pendingLookup: String? = null
     private var draftJob: Job? = null
     private var searchTicket = 0
+    private var unsavedPrompt: String? = null
     private val offline = provider
     private var gemini: AIProvider? = null
     var draft by mutableStateOf("")
@@ -117,6 +121,7 @@ class ChatState(private var provider: AIProvider = OfflineProvider(), dispatcher
                 throw cancel
             } catch (_: Exception) {
                 scope.launch {
+                    if (pendingLookup != null) unsavedPrompt=latest?.prompt
                     storageError = true
                     loading = false
                     loadingOlder = false
@@ -140,13 +145,14 @@ class ChatState(private var provider: AIProvider = OfflineProvider(), dispatcher
     fun recoverStorage() {
         if (!storageError || loading) return
         loading = true
-        val unsaved = draft
+        val unsaved = draft.ifBlank { unsavedPrompt.orEmpty() }
         database({ recover(); workspace() }) { restored ->
             storageError = false
             headers = restored.headers
             recallEnabled = restored.recall
             show(restored.view)
-            if (draft.isBlank() && unsaved.isNotBlank()) edit(unsaved)
+            if (draft.isBlank() && unsaved.isNotBlank() && latest?.prompt != unsaved) edit(unsaved)
+            unsavedPrompt=null
             loading = false
         }
     }
@@ -305,6 +311,7 @@ class ChatState(private var provider: AIProvider = OfflineProvider(), dispatcher
         database({ setRecallEnabled(value) })
     }
     fun refreshStorageBytes() { database({ storageBytes() }) { historyBytes = it } }
+    fun clearSearch() { searchTicket++;searchHits=emptyList();searching=false;searchMore=false }
     fun search(query: String, model: String?, since: Long, append: Boolean = false) {
         val ticket = ++searchTicket
         if (!append) searchHits = emptyList()
@@ -380,7 +387,7 @@ class ChatState(private var provider: AIProvider = OfflineProvider(), dispatcher
                 matches.isEmpty() -> generate(turn,emptyList(),prepared.context,"MISS")
                 else -> {
                     val best = matches.first()
-                    val tied = matches.takeWhile { it.score == best.score }
+                    val tied = matches.filter { it.score == best.score }.distinctBy { it.chatId }
                     if (tied.size > 1 && !wantsRecent(turn.prompt) && !wantsSeveral(turn.prompt) && chosen == null) {
                         localAnswer(turn.copy(choices=tied.take(8).map { it.chatId },recallStatus="AMBIGUOUS"),"Which saved chat did you mean?")
                     } else {

@@ -50,7 +50,7 @@ fun GexorShell(chat: ChatState, credentials: CredentialSettings, appearance: App
     val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     LaunchedEffect(drawer.currentValue) {
-        if (drawer.isOpen) { focus.clearFocus(); keyboard?.hide() }
+        if (drawer.isOpen) { autofocusPending=false;focus.clearFocus(); keyboard?.hide() }
     }
     fun closeDrawer() { scope.launch { drawer.close() } }
     fun visit(destination: Screen, settingsParent: Boolean = false) {

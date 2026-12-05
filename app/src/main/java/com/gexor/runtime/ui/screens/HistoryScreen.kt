@@ -51,8 +51,10 @@ fun HistoryScreen(chat: ChatState, welcome: () -> Unit, open: (String, String?) 
     var days by rememberSaveable { mutableIntStateOf(0) }
     var archive by rememberSaveable { mutableStateOf(false) }
     var privacy by rememberSaveable { mutableStateOf(false) }
+    var infoId by rememberSaveable { mutableStateOf<String?>(null) }
     val since = remember(days) { if (days == 0) 0L else System.currentTimeMillis() - days * 86_400_000L }
     LaunchedEffect(query, model, days) {
+        chat.clearSearch()
         delay(250)
         chat.search(query, model, since)
     }
@@ -124,6 +126,7 @@ fun HistoryScreen(chat: ChatState, welcome: () -> Unit, open: (String, String?) 
                                 DropdownMenuItem(text={Text(if(header.pinned) "Unpin" else "Pin")},onClick={menu=false;chat.setFlags(header.id,pinned=!header.pinned)})
                                 DropdownMenuItem(text={Text(if(header.archived) "Unarchive" else "Archive")},onClick={menu=false;chat.setFlags(header.id,archived=!header.archived)})
                                 DropdownMenuItem(text={Text(if(header.recallAllowed) "Exclude from recall" else "Allow recall")},onClick={menu=false;chat.setFlags(header.id,allowed=!header.recallAllowed)})
+                                DropdownMenuItem(text={Text("Chat information")},onClick={menu=false;infoId=header.id})
                                 DropdownMenuItem(text={Text("Rename")},onClick={menu=false;edited=header.title;renameId=header.id})
                                 DropdownMenuItem(text={Text("Delete")},onClick={menu=false;deleteId=header.id})
                             }
@@ -133,6 +136,18 @@ fun HistoryScreen(chat: ChatState, welcome: () -> Unit, open: (String, String?) 
                 }
             }
         }
+    }
+    infoId?.let { id ->
+        val header=chat.headers.find { it.id==id }
+        if(header != null) AlertDialog(onDismissRequest={infoId=null},title={Text(header.title)},text={
+            Column(verticalArrangement=Arrangement.spacedBy(GexorSpacing.sm)) {
+                val format=DateTimeFormatter.ofPattern("dd MMM yyyy, HH:mm").withZone(ZoneId.systemDefault())
+                Detail("Created",format.format(Instant.ofEpochMilli(header.created)))
+                Detail("Last activity",format.format(Instant.ofEpochMilli(header.updated)))
+                Detail("History recall",if(header.recallAllowed && !header.archived) "Eligible" else "Excluded")
+                Text("Older migrated chats use their last recorded activity as the creation date.",style=MaterialTheme.typography.bodySmall)
+            }
+        },confirmButton={TextButton(onClick={infoId=null}) { Text("Close") }})
     }
     renameId?.let { id ->
         AlertDialog(onDismissRequest={renameId=null},title={Text("Rename chat")},

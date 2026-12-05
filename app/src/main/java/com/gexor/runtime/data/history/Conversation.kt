@@ -42,7 +42,7 @@ private val recallIntent = Regex(
     """(?iu)\b(?:previous|prior|past|earlier|other|last|old|yesterday'?s?)\s+(?:(?:\w+)\s+){0,3}(?:chats?|conversations?|discussion|plan|session)\b|\b(?:what|which|how) (?:did|had) (?:we|i|you) (?:decide|discuss|say|mention|agree|plan)|\b(?:we|i) (?:discussed|mentioned|decided|talked about) (?:before|earlier|yesterday)|\b(?:yaad hai|pichh?l[iea]|pichl[iea]|pur[ai]+n[iea]|pehle|kal|last|wali|wala)\b.{0,50}\b(?:chat|baat|plan|decide|discuss|bola|kaha|btaya|bataya|continue)\b|\b(?:chat|plan)\b.{0,24}\b(?:mein|me|wala|wali)\b.{0,35}\b(?:decide|kaha|bola|discuss|tha|thi)\b|(?:पिछल|पुरान|कल की|कल का|याद है).{0,50}(?:चैट|बात|प्लान|तय|कहा|बताया)"""
 )
 private val declineHistory = Regex("""(?i)(?:ignore|skip|forget|without|do not use|don't use|don’t use).{0,45}(?:chats?|history|conversation)|(?:chat|history|बात|चैट).{0,35}(?:mat dekh|mat use|mat lena|ignore kar|मत देख|मत लो)""")
-private val personalRecall = Regex("""(?iu)\b(?:my|our|mere|meri|mera|hamare|humare|apne|apna)\b.{0,70}\b(?:last|latest|previous|earlier|pichh?l[iea]|pichl[iea]|purana|purani|status|decide|decided|yaad)\b|\b(?:last|latest|previous|pichh?l[iea]|pichl[iea])\b.{0,50}\b(?:build|version|decision|update|status|plan)\b.{0,35}\b(?:kya|tha|thi|our|my)\b|(?:मेरे|हमारे|अपना).{0,60}(?:पिछल|आखिरी|स्थिति|तय)""")
+private val personalRecall = Regex("""(?iu)\b(?:my|our|mere|meri|mera|hamare|humare|apne|apna)\b.{0,70}\b(?:last|latest|previous|earlier|pichh?l[iea]|pichl[iea]|purana|purani|decide|decided|yaad)\b|\b(?:last|latest|previous|pichh?l[iea]|pichl[iea])\b.{0,50}\b(?:build|version|decision|update|status|plan)\b.{0,35}\b(?:kya|tha|thi|our|my)\b|(?:मेरे|हमारे|अपना).{0,60}(?:पिछल|आखिरी|तय)""")
 internal fun requestsHistory(prompt: String) = (recallIntent.containsMatchIn(prompt) || personalRecall.containsMatchIn(prompt)) && !declineHistory.containsMatchIn(prompt)
 private val filler = tokens("what did we i you about recap summarize summary tell show remind retrieve recall for the a an in of on my me our and from previous last past old chat chats conversation earlier yesterday discuss discussed decide decided say plan discussed talking baare bare tha thi bolo batao btana batana dikhao dekho bata continue was is tell which topic remember k kal pichhli pichli pichle purani apni mere meri humne hamne kya tha thi the hai wala wali wale mein se par karo karna ki ka ke ko ne baat hua huaa पिछली चैट में क्या था की का के हमने तय").toSet()
 
@@ -61,7 +61,12 @@ internal fun bestPassage(prompt: String, header: ChatHeader, turns: Sequence<Cha
     for (turn in turns) {
         if (turn.local) continue
         val reply = turn.reply.text.takeIf { turn.reply.phase in setOf(Phase.COMPLETED, Phase.CANCELED, Phase.INTERRUPTED) }.orEmpty()
-        val excerpts = if (reply.isBlank()) listOf("") else reply.chunked(1200)
+        val excerpts = if (reply.isBlank()) listOf("") else (reply.indices step 1000).map { start ->
+            val safeStart = if (reply[start].isLowSurrogate()) start+1 else start
+            val end = minOf(reply.length,start+1200)
+            val safeEnd = if (end<reply.length && reply[end].isLowSurrogate()) end-1 else end
+            reply.substring(safeStart,safeEnd.coerceAtLeast(safeStart))
+        }
         for (excerpt in excerpts) {
             val promptTerms = normalizedTerms(turn.prompt).toSet()
             val excerptTerms = normalizedTerms(excerpt).toSet()
@@ -69,7 +74,7 @@ internal fun bestPassage(prompt: String, header: ChatHeader, turns: Sequence<Cha
             val phrase = terms.joinToString(" ")
             val phraseScore = if (terms.size > 1 && listOf(header.title, turn.prompt, excerpt).any { normalizedTerms(it).joinToString(" ").contains(phrase) }) 5 else 0
             val score = titleScore + terms.intersect(promptTerms).size * 3 + terms.intersect(excerptTerms).size * 2 + coverage * 2 + phraseScore
-            if ((score > 0 || terms.isEmpty()) && (terms.size < 3 || coverage >= 2) && (best == null || score >= best.score)) {
+            if ((score > 0 || terms.isEmpty()) && (terms.size < 3 || coverage >= 2) && (best == null || score > best.score)) {
                 val text = ("Chat: " + header.title + "\nUser: " + turn.prompt.take(550) + "\nAssistant: " + excerpt).take(REFERENCE_LIMIT)
                 best = Passage(header.id, text, score, turn.id, turn.created)
             }

@@ -60,10 +60,16 @@ internal class HistoryStore(context: Context, name: String = "chat-history.db") 
         db.execSQL("CREATE TRIGGER title_search_delete AFTER DELETE ON chat BEGIN DELETE FROM title_search WHERE docid=old.rowid; END")
         db.execSQL("CREATE TRIGGER title_search_update AFTER UPDATE OF title ON chat WHEN old.title<>new.title BEGIN DELETE FROM title_search WHERE docid=old.rowid; INSERT INTO title_search(docid,title) VALUES(new.rowid,new.title); END")
         db.execSQL("CREATE VIRTUAL TABLE turn_search USING fts4(prompt, reply, tokenize=unicode61)")
-        db.execSQL("INSERT INTO turn_search(docid,prompt,reply) SELECT rowid,prompt,reply FROM turn")
-        db.execSQL("CREATE TRIGGER turn_search_insert AFTER INSERT ON turn BEGIN INSERT INTO turn_search(docid,prompt,reply) VALUES(new.rowid,new.prompt,new.reply); END")
+        db.execSQL("INSERT INTO turn_search(docid,prompt,reply) SELECT rowid,prompt,CASE WHEN phase IN ('SENDING','STREAMING') THEN '' ELSE reply END FROM turn")
+        db.execSQL("CREATE TRIGGER turn_search_insert AFTER INSERT ON turn BEGIN INSERT INTO turn_search(docid,prompt,reply) VALUES(new.rowid,new.prompt,CASE WHEN new.phase IN ('SENDING','STREAMING') THEN '' ELSE new.reply END); END")
         db.execSQL("CREATE TRIGGER turn_search_delete AFTER DELETE ON turn BEGIN DELETE FROM turn_search WHERE docid=old.rowid; END")
-        db.execSQL("CREATE TRIGGER turn_search_update AFTER UPDATE OF prompt,reply ON turn WHEN old.prompt<>new.prompt OR old.reply<>new.reply BEGIN DELETE FROM turn_search WHERE docid=old.rowid; INSERT INTO turn_search(docid,prompt,reply) VALUES(new.rowid,new.prompt,new.reply); END")
+        // Index complete or interrupted responses, not every streaming checkpoint.
+        db.execSQL("""CREATE TRIGGER turn_search_update AFTER UPDATE OF prompt,reply,phase ON turn
+            WHEN old.prompt<>new.prompt OR
+                (CASE WHEN old.phase IN ('SENDING','STREAMING') THEN '' ELSE old.reply END)<>
+                (CASE WHEN new.phase IN ('SENDING','STREAMING') THEN '' ELSE new.reply END)
+            BEGIN DELETE FROM turn_search WHERE docid=old.rowid;
+            INSERT INTO turn_search(docid,prompt,reply) VALUES(new.rowid,new.prompt,CASE WHEN new.phase IN ('SENDING','STREAMING') THEN '' ELSE new.reply END); END""")
     }
     fun draft(id: String?): String {
         val sql = if (id == null) "SELECT draft FROM workspace" else "SELECT draft FROM chat WHERE id=?"
@@ -80,7 +86,9 @@ internal class HistoryStore(context: Context, name: String = "chat-history.db") 
     fun flags(header: ChatHeader) { writableDatabase.execSQL("UPDATE chat SET pinned=?,archived=?,recall_allowed=? WHERE id=?",arrayOf<Any>(if(header.pinned) 1 else 0,if(header.archived) 1 else 0,if(header.recallAllowed) 1 else 0,header.id)) }
     fun storageBytes(): Long {
         fun size(name: String) = readableDatabase.rawQuery("PRAGMA $name",null).use { it.moveToFirst(); it.getLong(0) }
-        return size("page_count") * size("page_size")
+        val logical=size("page_count") * size("page_size")
+        val path=readableDatabase.path
+        return maxOf(logical,java.io.File(path).length()) + java.io.File(path+"-wal").length() + java.io.File(path+"-shm").length()
     }
     fun active(): String? = readableDatabase.rawQuery("SELECT active FROM workspace", null).use { it.moveToFirst(); it.getString(0) }
     fun select(id: String?) { writableDatabase.execSQL("UPDATE workspace SET active=?", arrayOf(id)) }
@@ -138,10 +146,18 @@ internal class HistoryStore(context: Context, name: String = "chat-history.db") 
     }
     fun pageAt(id: String, turnId: String, limit: Int = 40): List<ChatTurn> = readableDatabase.rawQuery("SELECT * FROM turn WHERE chat_id=? AND rowid <= (SELECT rowid FROM turn WHERE id=?) ORDER BY rowid DESC LIMIT ?",arrayOf(id,turnId,limit.toString())).use { c -> buildList { while(c.moveToNext()) add(readTurn(c)) }.asReversed() }
     fun pageAfter(id: String, turnId: String, limit: Int = 40): List<ChatTurn> = readableDatabase.rawQuery("SELECT * FROM turn WHERE chat_id=? AND rowid > (SELECT rowid FROM turn WHERE id=?) ORDER BY rowid LIMIT ?",arrayOf(id,turnId,limit.toString())).use { c -> buildList { while(c.moveToNext()) add(readTurn(c)) } }
+    fun recoverInterrupted() { writableDatabase.execSQL("UPDATE turn SET phase='INTERRUPTED' WHERE phase IN ('SENDING','STREAMING')") }
     fun recover() {
         close()
         val db = writableDatabase
         check(db.rawQuery("PRAGMA quick_check", null).use { it.moveToFirst(); it.getString(0) == "ok" })
+        // Derived indexes can be rebuilt from canonical history without dropping messages.
+        db.transaction {
+            db.execSQL("DELETE FROM title_search")
+            db.execSQL("INSERT INTO title_search(docid,title) SELECT rowid,title FROM chat")
+            db.execSQL("DELETE FROM turn_search")
+            db.execSQL("INSERT INTO turn_search(docid,prompt,reply) SELECT rowid,prompt,CASE WHEN phase IN ('SENDING','STREAMING') THEN '' ELSE reply END FROM turn")
+        }
     }
     private fun candidates(terms: Set<String>): Cursor {
         return readableDatabase.rawQuery("SELECT t.* FROM turn t JOIN turn_search ON t.rowid=turn_search.docid WHERE turn_search MATCH ? ORDER BY t.rowid DESC",arrayOf(searchExpression(terms)))
@@ -150,9 +166,14 @@ internal class HistoryStore(context: Context, name: String = "chat-history.db") 
         val eligible = candidates.filter { it.recallAllowed && !it.archived }.associateBy { it.id }
         val terms = recallTerms(prompt)
         val ranked = mutableMapOf<String,Passage>()
+        val multi = wantsSeveral(prompt)
+        val recent = wantsRecent(prompt)
         fun consider(header: ChatHeader, turn: ChatTurn) {
             val p = bestPassage(prompt,header,sequenceOf(turn)) ?: return
-            if (p.score > (ranked[header.id]?.score ?: -1)) ranked[header.id] = p
+            val key = if (multi) turn.id else header.id
+            val old = ranked[key]
+            val prefer = old == null || if (recent && terms.size <= 2) p.updated > old.updated || (p.updated == old.updated && p.score > old.score) else p.score > old.score
+            if (prefer) ranked[key] = p
         }
         if (terms.isEmpty()) {
             if (!wantsRecent(prompt)) return emptyList()
@@ -163,10 +184,17 @@ internal class HistoryStore(context: Context, name: String = "chat-history.db") 
         candidates(terms).use { c -> while(c.moveToNext()) {
             eligible[c.getString(c.getColumnIndexOrThrow("chat_id"))]?.let { consider(it,readTurn(c)) }
         } }
-        for (header in eligible.values) if (normalizedTerms(header.title).any { it in terms } && header.id !in ranked) {
-            page(header.id, 8).forEach { consider(header,it) }
+        val titleHits = readableDatabase.rawQuery("SELECT c.id FROM chat c JOIN title_search ON c.rowid=title_search.docid WHERE title_search MATCH ?",arrayOf(searchExpression(terms))).use { c -> buildList { while(c.moveToNext()) add(c.getString(0)) } }
+        for (id in titleHits) {
+            val header = eligible[id] ?: continue
+            if(ranked.values.none { it.chatId == id }) page(header.id, 8).asReversed().forEach { consider(header,it) }
         }
-        return ranked.values.sortedWith(compareByDescending<Passage> { it.score }.thenByDescending { it.updated })
+        val ordered = ranked.values.sortedWith(compareByDescending<Passage> { it.score }.thenByDescending { it.updated })
+        if (recent && ordered.isNotEmpty() && !multi) {
+            val credible = if (terms.size <= 2) ordered else ordered.filter { it.score >= ordered.first().score * 0.65 }
+            return credible.sortedWith(compareByDescending<Passage> { it.updated }.thenByDescending { it.score })
+        }
+        return ordered
     }
     fun context(id: String, epoch: String, current: String, query: String): List<ChatTurn> {
         val recent = readableDatabase.rawQuery("SELECT * FROM turn WHERE chat_id=? AND epoch=? AND id<>? AND local=0 ORDER BY rowid DESC LIMIT 12",arrayOf(id,epoch,current)).use { c ->
