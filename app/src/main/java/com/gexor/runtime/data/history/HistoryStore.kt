@@ -244,10 +244,17 @@ internal class HistoryStore(context: Context, name: String = "chat-history.db") 
             WHERE t.rowid IN (
                 SELECT docid FROM turn_search WHERE turn_search MATCH ?
                 UNION
-                SELECT (SELECT x.rowid FROM turn x WHERE x.chat_id=h.id$titleFilter ORDER BY x.rowid DESC LIMIT 1)
-                    FROM chat h JOIN title_search ON h.rowid=title_search.docid WHERE title_search MATCH ?
+                SELECT MAX(x.rowid) FROM turn x
+                    WHERE x.chat_id IN (
+                        SELECT h.id FROM chat h WHERE h.rowid IN (
+                            SELECT docid FROM title_search WHERE title_search MATCH ?
+                        )
+                    ) AND x.created>=?$titleFilter GROUP BY x.chat_id
             ) AND t.created>=?$filter ORDER BY t.rowid DESC LIMIT 60 OFFSET ?"""
-        val args = buildList { add(match); if(provider!=null)add(provider); add(match); add(since.toString()); if(provider!=null)add(provider); add(offset.toString()) }.toTypedArray()
+        val args = buildList {
+            add(match); add(match); add(since.toString()); if(provider!=null)add(provider)
+            add(since.toString()); if(provider!=null)add(provider); add(offset.toString())
+        }.toTypedArray()
         return readableDatabase.rawQuery(sql,args).use { c -> buildList {
             while(c.moveToNext()) {
                 val t = readTurn(c)

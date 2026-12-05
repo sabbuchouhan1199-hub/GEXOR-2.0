@@ -73,12 +73,35 @@ class HistoryStoreTest {
                 // compatibility spelling inside the original message.
                 db.start(ChatHeader("chat","Build",true,1),
                     ChatTurn("turn",original,"fixture","epoch",StreamState(Phase.COMPLETED,"Done")))
-                val hit = db.search("build").single()
+                val hits = db.search("build")
+                assertEquals("Title-only FTS lookup must find the saved turn",1,hits.size)
+                val hit = hits.single()
                 assertTrue(hit.excerpt.startsWith("🚀"))
                 assertTrue(hit.excerpt.contains("BUILD status"))
                 assertEquals(original,db.turns("chat").single().prompt)
+                assertEquals(listOf("turn"),db.search("build",provider="fixture").map { it.turnId })
+                assertTrue(db.search("build",provider="other").isEmpty())
             }
         } finally { ctx.deleteDatabase(name) }
     }
 
+
+    @Test fun titleSearchChoosesLatestEligibleTurnAndDeduplicatesContentMatches() {
+        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+        val name = "title-search-" + UUID.randomUUID() + ".db"
+        try {
+            HistoryStore(ctx,name).use { db ->
+                val header = ChatHeader("chat","Build notes",true,1)
+                db.start(header,ChatTurn("older","Earlier", "gemini","epoch",StreamState(Phase.COMPLETED,"Answer"),created=10))
+                db.start(header,ChatTurn("newer","Build result","offline","epoch",StreamState(Phase.COMPLETED,"Done"),created=20))
+                assertEquals(listOf("newer"),db.search("build").map { it.turnId })
+                assertEquals(listOf("older"),db.search("build",provider="gemini").map { it.turnId })
+                assertTrue(db.search("build",provider="gemini",since=11).isEmpty())
+                assertEquals(listOf("newer"),db.search("build",since=15).map { it.turnId })
+                db.rename("chat","Release notes")
+                assertEquals(listOf("newer"),db.search("build").map { it.turnId })
+                assertEquals(listOf("newer"),db.search("release").map { it.turnId })
+            }
+        } finally { ctx.deleteDatabase(name) }
+    }
 }
