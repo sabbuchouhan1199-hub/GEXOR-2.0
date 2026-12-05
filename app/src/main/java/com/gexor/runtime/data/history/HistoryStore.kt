@@ -44,8 +44,8 @@ internal class HistoryStore(context: Context, name: String = "chat-history.db") 
         db.beginTransaction()
         try {
             // REPLACE on the parent would cascade-delete existing messages.
-            db.execSQL("INSERT OR IGNORE INTO chat VALUES(?,?,?,?)", arrayOf(header.id,header.title,if (header.named) 1 else 0,header.updated))
-            db.execSQL("UPDATE chat SET title=?,named=?,updated=? WHERE id=?", arrayOf(header.title,if (header.named) 1 else 0,header.updated,header.id))
+            db.execSQL("INSERT OR IGNORE INTO chat VALUES(?,?,?,?)", arrayOf<Any>(header.id,header.title,if (header.named) 1 else 0,header.updated))
+            db.execSQL("UPDATE chat SET title=?,named=?,updated=? WHERE id=?", arrayOf<Any>(header.title,if (header.named) 1 else 0,header.updated,header.id))
             select(header.id)
             val values = values(turn).apply { put("id",turn.id); put("chat_id",header.id) }
             if (db.update("turn", values, "id=?", arrayOf(turn.id)) == 0) db.insertOrThrow("turn", null, values)

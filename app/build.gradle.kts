@@ -7,15 +7,15 @@ require(gexorChannel in setOf("development", "platform")) { "Unknown GEXOR distr
 
 android {
     sourceSets.named("main") {
-        kotlin.srcDir("src/$gexorChannel/java")
-        res.srcDir("src/$gexorChannel/res")
+        kotlin.directories.add("src/$gexorChannel/java")
+        res.directories.add("src/$gexorChannel/res")
         if (gexorChannel == "development") manifest.srcFile("src/development/AndroidManifest.xml")
     }
     if (gexorChannel == "development") sourceSets.named("androidTest") {
-        kotlin.srcDir("src/developmentAndroidTest/java")
+        kotlin.directories.add("src/developmentAndroidTest/java")
     }
     namespace = "com.gexor.runtime"
-    compileSdk = 37
+    compileSdk { version = release(37) { minorApiLevel = 2 } }
     defaultConfig {
         applicationId = "com.gexor.runtime"
         minSdk = 26
