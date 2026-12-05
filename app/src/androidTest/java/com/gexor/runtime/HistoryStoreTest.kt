@@ -73,6 +73,13 @@ class HistoryStoreTest {
                 // compatibility spelling inside the original message.
                 db.start(ChatHeader("chat","Build",true,1),
                     ChatTurn("turn",original,"fixture","epoch",StreamState(Phase.COMPLETED,"Done")))
+                val raw = db.readableDatabase
+                fun indexedTitle(expression: String) = raw.rawQuery(
+                    "SELECT docid FROM title_search WHERE title_search MATCH ?", arrayOf(expression)
+                ).use { it.count }
+                assertEquals("Single canonical prefix must match title",1,indexedTitle("\"build*\""))
+                val combined = indexedTitle(searchExpression(setOf("build"),prefix=true))
+                println("FTS alias regression: canonical prefix=1, legacy combined expression=$combined")
                 val hits = db.search("build")
                 assertEquals("Title-only FTS lookup must find the saved turn",1,hits.size)
                 val hit = hits.single()
@@ -95,12 +102,17 @@ class HistoryStoreTest {
                 db.start(header,ChatTurn("older","Earlier", "gemini","epoch",StreamState(Phase.COMPLETED,"Answer"),created=10))
                 db.start(header,ChatTurn("newer","Build result","offline","epoch",StreamState(Phase.COMPLETED,"Done"),created=20))
                 assertEquals(listOf("newer"),db.search("build").map { it.turnId })
+                assertEquals(listOf("newer"),db.search("बिल्ड").map { it.turnId })
                 assertEquals(listOf("older"),db.search("build",provider="gemini").map { it.turnId })
                 assertTrue(db.search("build",provider="gemini",since=11).isEmpty())
                 assertEquals(listOf("newer"),db.search("build",since=15).map { it.turnId })
                 db.rename("chat","Release notes")
                 assertEquals(listOf("newer"),db.search("build").map { it.turnId })
                 assertEquals(listOf("newer"),db.search("release").map { it.turnId })
+                db.start(ChatHeader("hindi","अलग विषय",true,2),
+                    ChatTurn("hindi-turn","बिल्ड सफल", "gemini","epoch",StreamState(Phase.COMPLETED,"तैयार"),created=30))
+                assertEquals(listOf("hindi-turn","newer"),db.search("build").map { it.turnId })
+                assertEquals(listOf("hindi-turn","newer"),db.search("बिल्ड").map { it.turnId })
             }
         } finally { ctx.deleteDatabase(name) }
     }

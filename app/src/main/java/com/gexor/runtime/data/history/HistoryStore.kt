@@ -237,22 +237,33 @@ internal class HistoryStore(context: Context, name: String = "chat-history.db") 
     fun search(query: String, provider: String? = null, since: Long = 0, offset: Int = 0): List<SearchHit> {
         val terms = normalizedTerms(query).take(24).toSet()
         if (terms.isEmpty()) return emptyList()
-        val match = searchExpression(terms,prefix=true)
+        // unicode61 may split a Devanagari alias into several tokens. Do not
+        // combine bare alias prefixes with FTS boolean syntax: Android builds
+        // can use different FTS3/4 query parsers. Union independent phrase
+        // searches in SQL so an alias can never suppress an English match.
+        val matches = queryTerms(terms).take(48).map { "\"$it*\"" }
+        val contentHits = matches.joinToString(" UNION ") {
+            "SELECT docid FROM turn_search WHERE turn_search MATCH ?"
+        }
+        val titleHits = matches.joinToString(" UNION ") {
+            "SELECT docid FROM title_search WHERE title_search MATCH ?"
+        }
         val filter = if (provider == null) "" else " AND t.model=?"
         val titleFilter = if (provider == null) "" else " AND x.model=?"
-        val sql = """SELECT t.*,c.title AS chat_title FROM turn t JOIN chat c ON c.id=t.chat_id
+        val sql = """WITH content_hits AS ($contentHits), title_hits AS ($titleHits)
+            SELECT t.*,c.title AS chat_title FROM turn t JOIN chat c ON c.id=t.chat_id
             WHERE t.rowid IN (
-                SELECT docid FROM turn_search WHERE turn_search MATCH ?
+                SELECT docid FROM content_hits
                 UNION
                 SELECT MAX(x.rowid) FROM turn x
                     WHERE x.chat_id IN (
                         SELECT h.id FROM chat h WHERE h.rowid IN (
-                            SELECT docid FROM title_search WHERE title_search MATCH ?
+                            SELECT docid FROM title_hits
                         )
                     ) AND x.created>=?$titleFilter GROUP BY x.chat_id
             ) AND t.created>=?$filter ORDER BY t.rowid DESC LIMIT 60 OFFSET ?"""
         val args = buildList {
-            add(match); add(match); add(since.toString()); if(provider!=null)add(provider)
+            addAll(matches); addAll(matches); add(since.toString()); if(provider!=null)add(provider)
             add(since.toString()); if(provider!=null)add(provider); add(offset.toString())
         }.toTypedArray()
         return readableDatabase.rawQuery(sql,args).use { c -> buildList {
