@@ -120,4 +120,8 @@ CI run 47349230767 completed successfully, including 10 JVM tests, 15 instrument
 
 ### P9 closure · V1.0.3 build 141 (2026-12-05)
 
-Live Gemini and the word-by-word chat refinements passed the Oppo A54 checklist. See the [acceptance record](15-V1.0.3-LIVE-GEMINI.md) for CI, build-labelled diagnostics and device observations. Build 141 is the current accepted personal baseline.
+Live Gemini and the word-by-word chat refinements passed the Oppo A54 checklist. See the [acceptance record](15-V1.0.3-LIVE-GEMINI.md) for CI, build-labelled diagnostics and device observations. Build 141 was the accepted personal baseline before V1.0.4.
+
+### V1.0.4 closure · build 148 (2026-12-05)
+
+Accepted personal baseline: build 148 / 1.0.4. Owner passed the Oppo A54 physical checklist, CI run 47491296396 passed and published the signed update, and matching private CGDS evidence was verified (3 batches, 96 events). Persistent history, conditional recall, reply usage and provider selection supersede the temporary-chat baseline. See [16](16-V1.0.4-LOCAL-HISTORY.md#final-personal-acceptance--5-december-2026-ist) for scope, limitations and evidence. No further version is authorized by this closure.

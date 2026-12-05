@@ -14,3 +14,5 @@ Repository roles: GEXOR-2.0 is the active native Android implementation and requ
 
 ## Baseline closure
 Build 123 (1.0.1) was published and matching physical-device reports received on 2026-12-04. See [09](09-FOUNDATION-ACCEPTANCE-AND-HANDOFF.md). Next planned milestone 1.0.2, with scope approval before code changes. V2 remains deferred.
+
+Build 148 (1.0.4) supersedes build 141 as the accepted personal baseline on 2026-12-05. CI, owner physical checklist and matching private diagnostic evidence are recorded in [16](16-V1.0.4-LOCAL-HISTORY.md). No subsequent version scope approved by this closure.

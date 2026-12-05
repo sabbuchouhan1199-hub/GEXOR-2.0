@@ -24,6 +24,6 @@ Accepted foundation baseline: signed build 123 (1.0.1), automated gates passed a
 
 - [14 — V1.0.2 Polish final acceptance](v1-docs/14-V1.0.2-POLISH-ACCEPTANCE-AND-HANDOFF.md): accepted build 138 (historical).
 
-- [15 — V1.0.3 live Gemini and final acceptance](v1-docs/15-V1.0.3-LIVE-GEMINI.md). **Current accepted personal build: 141.**
+- [15 — V1.0.3 live Gemini and final acceptance](v1-docs/15-V1.0.3-LIVE-GEMINI.md). Accepted build 141 (historical).
 
-- [16 — V1.0.4 local history and device checklist](v1-docs/16-V1.0.4-LOCAL-HISTORY.md). Candidate for device testing after automated gates.
+- [16 — V1.0.4 local history and device checklist](v1-docs/16-V1.0.4-LOCAL-HISTORY.md). **Current accepted personal build: 148 (V1.0.4).** Automated gates, owner checklist and matching CGDS evidence verified; see acceptance limitations in the linked record.
