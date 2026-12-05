@@ -11,7 +11,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 
-enum class GexorGlyph { SEND, STOP, COPY, RETRY, NEW_CHAT, MENU, DOWN, CHAT, CPU, SETTINGS, BACK, NEXT, APPEARANCE, INFO, DIAGNOSTICS }
+enum class GexorGlyph { MORE, SEND, STOP, COPY, RETRY, NEW_CHAT, MENU, DOWN, CHAT, CPU, SETTINGS, BACK, NEXT, APPEARANCE, INFO, DIAGNOSTICS }
 
 @Composable
 fun GexorIcon(glyph: GexorGlyph, modifier: Modifier = Modifier) {
@@ -22,6 +22,7 @@ fun GexorIcon(glyph: GexorGlyph, modifier: Modifier = Modifier) {
         fun line(x1: Float, y1: Float, x2: Float, y2: Float) =
             drawLine(ink, Offset(x1*u,y1*u), Offset(x2*u,y2*u), stroke, StrokeCap.Round)
         when (glyph) {
+            GexorGlyph.MORE -> for (y in listOf(5f, 12f, 19f)) drawCircle(ink, 1.7f*u, Offset(12*u,y*u))
             GexorGlyph.BACK -> { line(19f,12f,5f,12f); line(5f,12f,11f,6f); line(5f,12f,11f,18f) }
             GexorGlyph.NEXT -> { line(9f,6f,15f,12f); line(15f,12f,9f,18f) }
             GexorGlyph.CHAT -> {

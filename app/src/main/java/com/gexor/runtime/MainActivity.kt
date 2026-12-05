@@ -35,7 +35,8 @@ class MainActivity : ComponentActivity() {
         Diagnostics.event("activity_create_orientation_" + resources.configuration.orientation)
         if (savedInstanceState == null) splash.revealWordmark()
         val providerPrefs = getSharedPreferences("provider", MODE_PRIVATE)
-        chat.configure(com.gexor.runtime.provider.GeminiProvider(com.gexor.runtime.data.credentials.CredentialStore(applicationContext)), providerPrefs.getBoolean("gemini", false))
+        chat.configure(com.gexor.runtime.provider.GeminiProvider(com.gexor.runtime.data.credentials.CredentialStore(applicationContext)), providerPrefs.getBoolean("gemini", false), providerPrefs.getString("epoch", "initial") ?: "initial")
+        chat.attach(com.gexor.runtime.data.history.HistoryStore(applicationContext))
         val preferences = AppearancePreferences(this)
         val initialAppearance = preferences.read()
         val initialDark = when (initialAppearance) {
@@ -78,6 +79,7 @@ class MainActivity : ComponentActivity() {
     }
     override fun onStop() {
         Diagnostics.event("activity_stop")
+        chat.checkpoint()
         updateChecks?.cancel()
         super.onStop()
     }

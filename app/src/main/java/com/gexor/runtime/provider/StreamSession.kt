@@ -5,18 +5,20 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.takeWhile
 
-enum class Phase { IDLE, SENDING, STREAMING, COMPLETED, FAILED, CANCELED }
-class StreamState(val phase: Phase = Phase.IDLE, val text: String = "", val detail: String? = null)
+enum class Phase { IDLE, SENDING, STREAMING, COMPLETED, FAILED, CANCELED, INTERRUPTED }
+data class StreamState(val phase: Phase = Phase.IDLE, val text: String = "", val detail: String? = null, val usage: TokenUsage? = null)
 
 /** The owner calls start/stop on the same dispatcher as scope (Main in the app). */
 class StreamSession(
     private val scope: CoroutineScope,
+    private val onChange: (StreamState) -> Unit = {},
     private val betweenWords: suspend () -> Unit = { delay(32) }
 ) {
     private val current = MutableStateFlow(StreamState())
     val state = current.asStateFlow()
     private var active: Job? = null
     private val buffer = StringBuilder()
+    private var usage: TokenUsage? = null
     private var lastPublish = 0L
     private companion object { const val MAX_OUTPUT_CHARS = 32768 }
 
@@ -37,6 +39,7 @@ class StreamSession(
                                 false
                             } else true
                         }
+                        is StreamEvent.Usage -> { usage = event.counts; true }
                         is StreamEvent.Problem -> {
                             finish(Phase.FAILED, event.detail)
                             false
@@ -57,8 +60,9 @@ class StreamSession(
             }
         }
         buffer.setLength(0)
+        usage = null
         lastPublish = 0L
-        current.value = StreamState(Phase.SENDING)
+        publish(StreamState(Phase.SENDING))
         active = task
         task.start()
     }
@@ -83,14 +87,14 @@ class StreamSession(
     private fun publishSegment(chunk: String, start: Int, end: Int) {
         if (start == end) return
         buffer.append(chunk, start, end)
-        current.value = StreamState(Phase.STREAMING, buffer.toString())
+        publish(StreamState(Phase.STREAMING, buffer.toString()))
     }
 
     private fun appendChunk(chunk: String) {
         buffer.append(chunk)
         val now = System.nanoTime()
         if (current.value.phase != Phase.STREAMING || now - lastPublish >= 40_000_000L) {
-            current.value = StreamState(Phase.STREAMING, buffer.toString())
+            publish(StreamState(Phase.STREAMING, buffer.toString()))
             lastPublish = now
         }
     }
@@ -101,6 +105,16 @@ class StreamSession(
         task.cancel()
     }
 
+    private fun publish(value: StreamState) {
+        current.value = value
+        onChange(value)
+    }
+
+    fun restore(value: StreamState) {
+        reset()
+        current.value = value
+    }
+
     fun reset() {
         stop()
         buffer.setLength(0)
@@ -109,6 +123,6 @@ class StreamSession(
 
     private fun finish(phase: Phase, detail: String? = null) {
         active = null
-        current.value = StreamState(phase, buffer.toString(), detail)
+        publish(StreamState(phase, if (phase == Phase.CANCELED) current.value.text else buffer.toString(), detail, usage))
     }
 }

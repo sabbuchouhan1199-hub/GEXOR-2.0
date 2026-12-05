@@ -22,7 +22,7 @@ import com.gexor.runtime.ui.screens.*
 import kotlinx.coroutines.launch
 
 private enum class Screen(val title: String) {
-    CHAT("Welcome"), INTEGRATION("AI integration"), APPEARANCE("Appearance"), REPORT("Diagnostics"), SETTINGS("Settings"), UPDATES("App updates"), ABOUT("About GEXOR")
+    CHAT("Welcome"), HISTORY("Chat history"), INTEGRATION("AI integration"), APPEARANCE("Appearance"), REPORT("Diagnostics"), SETTINGS("Settings"), UPDATES("App updates"), ABOUT("About GEXOR")
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -53,8 +53,13 @@ fun GexorShell(chat: ChatState, credentials: CredentialSettings, appearance: App
     }
     fun newChat() {
         Diagnostics.event("new_chat")
-        if (!chat.hasContent) visit(Screen.CHAT)
-        else { closeDrawer(); chat.requestNewChat() }
+        chat.newChat()
+        visit(Screen.CHAT)
+    }
+    fun switchProvider(selected: Boolean) {
+        val epoch = chat.selectLive(selected)
+        context.getSharedPreferences("provider", android.content.Context.MODE_PRIVATE).edit()
+            .putBoolean("gemini", selected).putString("epoch", epoch).apply()
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {
     val drawerWidth = maxWidth * 0.75f
@@ -72,6 +77,7 @@ fun GexorShell(chat: ChatState, credentials: CredentialSettings, appearance: App
                 }
                 Text("WORKSPACE", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 DrawerEntry("Chat", GexorGlyph.CHAT, screen == Screen.CHAT) { visit(Screen.CHAT) }
+                DrawerEntry("Chat history", GexorGlyph.CHAT, screen == Screen.HISTORY) { visit(Screen.HISTORY) }
                 Text("AI SYSTEM", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 DrawerEntry("AI integration", GexorGlyph.CPU, screen == Screen.INTEGRATION) { visit(Screen.INTEGRATION) }
             }
@@ -88,9 +94,9 @@ fun GexorShell(chat: ChatState, credentials: CredentialSettings, appearance: App
         }
         Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
             Column(Modifier.safeDrawingPadding().imePadding()) {
-                CenterAlignedTopAppBar(title = { if (screen == Screen.CHAT) Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
-                        Text(if (chat.messages.isEmpty()) "New chat" else "Chat")
-                        Text(if (chat.live) "Gemini" else "Offline demo", style = MaterialTheme.typography.labelMedium)
+                CenterAlignedTopAppBar(title = { if (screen == Screen.CHAT) ProviderMenu(chat.live) { selected ->
+                        if (selected && credentials.status != KeyStatus.SAVED) visit(Screen.INTEGRATION)
+                        else switchProvider(selected)
                     } else Text(screen.title) }, windowInsets = WindowInsets(0),
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
                     navigationIcon = {
@@ -101,18 +107,18 @@ fun GexorShell(chat: ChatState, credentials: CredentialSettings, appearance: App
                             GexorIcon(GexorGlyph.MENU)
                         }
                     }, actions = {
-                        if (screen == Screen.CHAT) IconButton(onClick = { newChat() },
+                        if (screen == Screen.CHAT || screen == Screen.HISTORY) IconButton(onClick = { newChat() },
                             modifier = Modifier.semantics { contentDescription = "New chat" }) { GexorIcon(GexorGlyph.NEW_CHAT) }
                         else IconButton(onClick = { if (fromSettings) visit(Screen.SETTINGS) else visit(Screen.CHAT) },
                             modifier = Modifier.semantics { contentDescription = if (fromSettings) "Back to settings" else "Back to chat" }) { GexorIcon(GexorGlyph.BACK) }
                     })
                 if (screen != Screen.UPDATES) ChannelUpdateBanner(updates)
-                if (screen == Screen.CHAT) Welcome(chat, Modifier.fillMaxSize(), credentials.status == KeyStatus.SAVED && !credentials.busy) { visit(Screen.INTEGRATION) }
+                if (chat.storageError) Text("Chat history could not be saved or opened. Check device storage and reopen GEXOR.", Modifier.padding(GexorSpacing.md), color = MaterialTheme.colorScheme.error)
+                if (chat.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                else if (screen == Screen.HISTORY) HistoryScreen(chat, { visit(Screen.CHAT) }) { id -> chat.openChat(id); visit(Screen.CHAT) }
+                else if (screen == Screen.CHAT) Welcome(chat, Modifier.fillMaxSize(), credentials.status == KeyStatus.SAVED && !credentials.busy) { visit(Screen.INTEGRATION) }
                 else Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(GexorSpacing.lg)) {
-                    if (screen == Screen.INTEGRATION) Integration(credentials, chat) { selected ->
-                        chat.selectLive(selected)
-                        context.getSharedPreferences("provider", android.content.Context.MODE_PRIVATE).edit().putBoolean("gemini", selected).apply()
-                    }
+                    if (screen == Screen.INTEGRATION) Integration(credentials, chat, ::switchProvider)
                     else if (screen == Screen.UPDATES) ChannelUpdateSettings(updates)
                     else if (screen == Screen.SETTINGS) {
                         SettingsHub(appearance.label, version,
@@ -128,12 +134,7 @@ fun GexorShell(chat: ChatState, credentials: CredentialSettings, appearance: App
         }
     }
     }
-    if (chat.confirmDiscard) {
-        AlertDialog(onDismissRequest = chat::keepDraft, title = { Text("Discard this chat?") },
-            text = { Text("Starting a new chat clears temporary messages and the draft.") },
-            confirmButton = { TextButton(onClick = { chat.discard(); visit(Screen.CHAT) }) { Text("Discard") } },
-            dismissButton = { TextButton(onClick = chat::keepDraft) { Text("Keep chat") } })
-    }
+
 }
 
 @Composable

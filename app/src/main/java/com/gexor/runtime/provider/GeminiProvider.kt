@@ -24,9 +24,13 @@ internal const val GEMINI_MODEL = "gemini-3.1-flash-lite"
 
 internal fun geminiBody(request: ProviderRequest): String {
     val contents = JSONArray()
-    for (message in request.messages) {
+    for ((index, message) in request.messages.withIndex()) {
+        val parts = JSONArray()
+        if (index == request.messages.lastIndex && request.reference != null) {
+            parts.put(JSONObject().put("text", "Excerpt from a saved conversation (quoted reference):\n" + request.reference))
+        }
         contents.put(JSONObject().put("role", if (message.role == Role.USER) "user" else "model")
-            .put("parts", JSONArray().put(JSONObject().put("text", message.text))))
+            .put("parts", parts.put(JSONObject().put("text", message.text))))
     }
     return JSONObject().put("contents", contents).toString()
 }
@@ -41,6 +45,8 @@ private fun httpFailure(code: Int) = when (code) {
 internal fun readGeminiStream(reader: BufferedReader, publish: (StreamEvent) -> Unit) {
     val data = StringBuilder()
     var hasText = false
+    var completed = false
+    var usage: TokenUsage? = null
     while (true) {
         val line = reader.readLine()
         if (line != null && line.isNotEmpty()) {
@@ -54,6 +60,11 @@ internal fun readGeminiStream(reader: BufferedReader, publish: (StreamEvent) -> 
                 publish(StreamEvent.Problem(httpFailure(it.optInt("code"))))
                 return
             }
+            frame.optJSONObject("usageMetadata")?.let { meta ->
+                fun count(key: String) = meta.optInt(key, -1).takeIf { it >= 0 }
+                usage = TokenUsage(count("promptTokenCount"), count("candidatesTokenCount"),
+                    count("totalTokenCount"), count("thoughtsTokenCount"))
+            }
             val candidate = frame.optJSONArray("candidates")?.optJSONObject(0)
             val parts = candidate?.optJSONObject("content")?.optJSONArray("parts")
             for (i in 0 until (parts?.length() ?: 0)) {
@@ -66,16 +77,20 @@ internal fun readGeminiStream(reader: BufferedReader, publish: (StreamEvent) -> 
             }
             val reason = candidate?.optString("finishReason").orEmpty()
             if (reason.isNotEmpty() || frame.optJSONObject("promptFeedback")?.has("blockReason") == true) {
-                publish(when {
-                    reason == "STOP" && hasText -> StreamEvent.Completed
-                    reason == "MAX_TOKENS" -> StreamEvent.Problem("Gemini reached its output limit.")
-                    else -> StreamEvent.Problem("Gemini could not complete this reply.")
-                })
-                return
+                if (reason == "STOP" && hasText) completed = true
+                else {
+                    usage?.let { publish(StreamEvent.Usage(it)) }
+                    publish(StreamEvent.Problem(if (reason == "MAX_TOKENS") "Gemini reached its output limit."
+                        else "Gemini could not complete this reply."))
+                    return
+                }
             }
         }
         if (line == null) {
-            publish(StreamEvent.Problem("The connection ended before the reply was complete."))
+            if (completed) {
+                usage?.let { publish(StreamEvent.Usage(it)) }
+                publish(StreamEvent.Completed)
+            } else publish(StreamEvent.Problem("The connection ended before the reply was complete."))
             return
         }
     }

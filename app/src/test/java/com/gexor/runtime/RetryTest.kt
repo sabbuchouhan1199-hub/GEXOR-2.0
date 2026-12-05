@@ -22,12 +22,12 @@ class RetryTest {
         chat.edit("second"); chat.send()
         chat.edit("draft"); chat.retry()
         assertEquals(requests[1].map { it.text }, requests[2].map { it.text })
-        assertEquals(2, chat.messages.count { it.role == Role.USER })
+        assertEquals(2, chat.past.size + listOfNotNull(chat.latest).size)
         assertEquals("draft", chat.draft)
         assertEquals("answer 3", chat.stream.value.text)
         chat.send()
         assertEquals(listOf("first","answer 1","second","answer 3","draft"), requests.last().map { it.text })
-        chat.discard()
+        chat.newChat()
         assertFalse(chat.canRetry)
     }
 }

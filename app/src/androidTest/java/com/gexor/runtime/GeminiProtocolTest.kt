@@ -30,6 +30,13 @@ class GeminiProtocolTest {
         assertFalse(quota.detail.contains("private"))
     }
 
+    @Test fun readsFinalUsageWithoutSummingStreamingSnapshots() {
+        val stream = events("""{"candidates":[{"content":{"parts":[{"text":"hello"}]},"finishReason":"STOP"}]}""",
+            """{"usageMetadata":{"promptTokenCount":12,"candidatesTokenCount":4,"thoughtsTokenCount":2,"totalTokenCount":18}}""")
+        assertEquals(TokenUsage(12,4,18,2), stream.filterIsInstance<StreamEvent.Usage>().single().counts)
+        assertSame(StreamEvent.Completed, stream.last())
+    }
+
     @Test fun requestUsesGeminiRolesAndPreservesPrompt() {
         val turns = listOf(Message(Role.USER,"first"), Message(Role.ASSISTANT,"answer"), Message(Role.USER,"next\nline"))
         val payload = JSONObject(geminiBody(ProviderRequest("test", GEMINI_MODEL, turns))).getJSONArray("contents")

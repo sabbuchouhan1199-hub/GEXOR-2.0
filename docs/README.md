@@ -25,3 +25,5 @@ Accepted foundation baseline: signed build 123 (1.0.1), automated gates passed a
 - [14 — V1.0.2 Polish final acceptance](v1-docs/14-V1.0.2-POLISH-ACCEPTANCE-AND-HANDOFF.md): accepted build 138 (historical).
 
 - [15 — V1.0.3 live Gemini and final acceptance](v1-docs/15-V1.0.3-LIVE-GEMINI.md). **Current accepted personal build: 141.**
+
+- [16 — V1.0.4 local history and device checklist](v1-docs/16-V1.0.4-LOCAL-HISTORY.md). Candidate for device testing after automated gates.

@@ -9,24 +9,16 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ChatStateTest {
-    @Test fun whitespaceCannotSendButRequiresConfirmation() {
+    @Test fun emptyOrUnsentDraftStartsFreshWithoutHistory() {
         val chat = ChatState()
-        chat.edit(" \n ")
+        chat.edit("  ")
         chat.send()
         assertFalse(chat.canSend)
-        chat.requestNewChat()
-        assertTrue(chat.confirmDiscard)
-    }
-    @Test fun draftBoundAndDiscard() {
-        val chat = ChatState()
         chat.edit("x".repeat(5000))
         assertEquals(4000, chat.draft.length)
-        chat.requestNewChat()
-        chat.keepDraft()
-        assertFalse(chat.confirmDiscard)
-        assertEquals(4000, chat.draft.length)
-        chat.discard()
+        chat.newChat()
         assertEquals("", chat.draft)
+        assertTrue(chat.headers.isEmpty())
     }
     @Test fun stopThenContinueIncludesVisibleStory() = verifyPartialContext(true)
     @Test fun errorThenSendExcludesPartialTurn() = verifyPartialContext(false)
@@ -54,7 +46,7 @@ class ChatStateTest {
         assertEquals(expected, requests.last().map { it.text })
         assertEquals(Role.USER, requests.last().last().role)
         assertEquals(Role.ASSISTANT, requests.last().dropLast(1).last().role)
-        assertTrue(chat.messages.any { it.text == "Chintu had ten chocolates" })
+        assertTrue(chat.past.any { it.reply.text == "Chintu had ten chocolates" })
     }
 
     @Test fun longStoppedReplyKeepsItsEndingWithinBudget() {
@@ -75,7 +67,7 @@ class ChatStateTest {
         val context = requests.last()
         assertEquals(listOf(Role.USER, Role.ASSISTANT, Role.USER), context.map { it.role })
         assertEquals(visible.takeLast(24000 - "Story".length - "continue".length), context[1].text)
-        assertTrue(chat.messages.any { it.text == visible })
+        assertTrue(chat.past.any { it.reply.text == visible })
         chat.stop()
     }
 
