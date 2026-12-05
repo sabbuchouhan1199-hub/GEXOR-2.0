@@ -171,12 +171,15 @@ class AppUpdates(private val app: Application) : AndroidViewModel(app) {
             }
         }
         if (hash.digest().joinToString("") { "%02x".format(it) } != release.digest) return false
-        val flags = PackageManager.GET_SIGNATURES
+        val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P)
+            PackageManager.GET_SIGNING_CERTIFICATES else PackageManager.GET_SIGNATURES
         val archive = app.packageManager.getPackageArchiveInfo(file.path, flags) ?: return false
         val current = app.packageManager.getPackageInfo(app.packageName, flags)
+        fun signers(info: PackageInfo) = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P)
+            info.signingInfo?.apkContentsSigners?.toSet().orEmpty() else info.signatures?.toSet().orEmpty()
+        val expected = signers(current)
         return archive.packageName == app.packageName && archive.buildNumber() == release.build &&
-            release.build > installed && !current.signatures.isNullOrEmpty() &&
-            archive.signatures?.toSet() == current.signatures?.toSet()
+            release.build > installed && expected.isNotEmpty() && signers(archive) == expected
     }
 
     fun installerResult(message: String) {

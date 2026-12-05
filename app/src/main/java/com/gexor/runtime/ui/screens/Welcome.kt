@@ -3,6 +3,8 @@ package com.gexor.runtime.ui.screens
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.os.Build
+import android.widget.Toast
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -70,11 +72,13 @@ fun Welcome(chat: ChatState, modifier: Modifier = Modifier, liveReady: Boolean =
     fun copy(text: String) {
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         clipboard.setPrimaryClip(ClipData.newPlainText("GEXOR response", text))
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) Toast.makeText(context, "Copied", Toast.LENGTH_SHORT).show()
     }
     Column(modifier) {
         if (chat.temporary) Text("Temporary chat · Not saved or recalled",Modifier.padding(horizontal=GexorSpacing.md),style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
         if (chat.historySlice != null) Row(Modifier.fillMaxWidth().padding(horizontal=GexorSpacing.md),horizontalArrangement=Arrangement.SpaceBetween) {
             TextButton(onClick=chat::jumpLatest) { Text("Back to latest") }
+            if (busy) TextButton(onClick=chat::stop) { Text("Stop") }
             TextButton(onClick=chat::loadNewer,enabled=!chat.loadingOlder) { Text("Newer messages") }
         }
         Box(Modifier.weight(1f).fillMaxWidth().pointerInput(focus,keyboard) {
@@ -144,6 +148,15 @@ fun Welcome(chat: ChatState, modifier: Modifier = Modifier, liveReady: Boolean =
 @Composable
 private fun TurnView(turn: ChatTurn, chat: ChatState, busy: Boolean, liveReady: Boolean,
     copy: (String) -> Unit, details: () -> Unit) {
+    var copyCount by remember(turn.id) { mutableIntStateOf(0) }
+    var copied by remember(turn.id) { mutableStateOf(false) }
+    LaunchedEffect(copyCount) {
+        if (copyCount > 0) {
+            copied = true
+            delay(1500)
+            copied = false
+        }
+    }
     Column(verticalArrangement = Arrangement.spacedBy(GexorSpacing.sm)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             Surface(Modifier.fillMaxWidth(0.84f).wrapContentWidth(Alignment.End),
@@ -169,8 +182,10 @@ private fun TurnView(turn: ChatTurn, chat: ChatState, busy: Boolean, liveReady: 
             }
         }
         Row {
-            if (!busy && turn.reply.text.isNotEmpty()) IconButton(onClick = { copy(turn.reply.text) },
-                modifier = Modifier.semantics { contentDescription = "Copy response" }) { GexorIcon(GexorGlyph.COPY) }
+            if (!busy && turn.reply.text.isNotEmpty()) IconButton(onClick = { copy(turn.reply.text); copyCount++ },
+                modifier = Modifier.semantics { contentDescription = if (copied) "Response copied" else "Copy response" }) {
+                if (copied) Text("✓", style = MaterialTheme.typography.titleLarge) else GexorIcon(GexorGlyph.COPY)
+            }
             if (current && chat.canRetry && (!chat.live || liveReady)) IconButton(onClick = chat::retry,
                 modifier = Modifier.semantics { contentDescription = "Retry response" }) { GexorIcon(GexorGlyph.RETRY) }
             IconButton(onClick = details, modifier = Modifier.semantics { contentDescription = "Reply details" }) {

@@ -4,6 +4,8 @@ import android.os.Bundle
 import android.content.res.Configuration
 import androidx.core.graphics.drawable.toDrawable
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import androidx.activity.ComponentActivity
@@ -23,7 +25,6 @@ import com.gexor.runtime.ui.theme.GexorTheme
 
 class MainActivity : ComponentActivity() {
     private val updates by viewModels<com.gexor.runtime.channel.ChannelTools>()
-    private var updateChecks: kotlinx.coroutines.Job? = null
     private val chat by viewModels<ChatState>()
 
     private val credentials by viewModels<CredentialSettings>()
@@ -45,6 +46,14 @@ class MainActivity : ComponentActivity() {
             Appearance.DARK -> true
         }
         window.setBackgroundDrawable((if (initialDark) 0xFF101010.toInt() else 0xFFFAFAFA.toInt()).toDrawable())
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                while (true) {
+                    updates.checkAutomatically()
+                    delay(60_000L)
+                }
+            }
+        }
         setContent {
             var appearance by remember { mutableStateOf(initialAppearance) }
             val dark = when (appearance) {
@@ -69,18 +78,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        updateChecks = lifecycleScope.launch {
-            while (true) {
-                updates.checkAutomatically()
-                delay(60_000L)
-            }
-        }
         Diagnostics.event("activity_start")
     }
     override fun onStop() {
         Diagnostics.event("activity_stop")
         chat.checkpoint()
-        updateChecks?.cancel()
         super.onStop()
     }
     override fun onDestroy() {

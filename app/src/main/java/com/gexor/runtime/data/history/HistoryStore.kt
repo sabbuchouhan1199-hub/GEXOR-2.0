@@ -191,7 +191,7 @@ internal class HistoryStore(context: Context, name: String = "chat-history.db") 
             }
         }
         if (terms.isEmpty()) {
-            if (!wantsRecent(prompt)) return emptyList()
+            if (!explicitlyRequestsRecentConversation(prompt)) return emptyList()
             return eligible.values.sortedByDescending { it.updated }.take(3).mapNotNull { header ->
                 page(header.id, 8).asReversed().firstNotNullOfOrNull { turn -> bestPassage(prompt,header,sequenceOf(turn)) }
             }
@@ -252,8 +252,7 @@ internal class HistoryStore(context: Context, name: String = "chat-history.db") 
             while(c.moveToNext()) {
                 val t = readTurn(c)
                 val content = t.prompt + "\n" + t.reply.text
-                val hit = queryTerms(terms).map { content.indexOf(it,ignoreCase=true) }.filter { it>=0 }.minOrNull() ?: 0
-                add(SearchHit(c.getString(c.getColumnIndexOrThrow("chat_id")),t.id,c.getString(c.getColumnIndexOrThrow("chat_title")),content.drop((hit-40).coerceAtLeast(0)).take(200),t.created))
+                add(SearchHit(c.getString(c.getColumnIndexOrThrow("chat_id")),t.id,c.getString(c.getColumnIndexOrThrow("chat_title")),searchExcerpt(content,terms),t.created))
             }
         } }
     }

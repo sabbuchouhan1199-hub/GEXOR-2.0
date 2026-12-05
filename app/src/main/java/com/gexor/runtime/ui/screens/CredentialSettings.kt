@@ -24,7 +24,7 @@ class CredentialSettings(app: Application) : AndroidViewModel(app) {
 
     init { update("check") {} }
 
-    fun save(value: String) = update("save") { vault.save(value) }
+    fun save(value: String) = update("save") { vault.save(value.trim()) }
     fun remove() = update("remove") { vault.remove() }
 
     private fun update(action: String, operation: () -> Unit) {

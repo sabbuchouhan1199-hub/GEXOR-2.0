@@ -247,6 +247,32 @@ class ChatState(private var provider: AIProvider = OfflineProvider(), dispatcher
     }
     fun openChat(id: String, target: String? = null) {
         if (loading || storageError || (id == activeId && target == null) || headers.none { it.id == id }) return
+        if (id == activeId && target != null) {
+            // Navigation within the same conversation must not restore or reset the
+            // stream session, replace its live turn, or discard an unsent draft.
+            if ((past + listOfNotNull(latest)).any { it.id == target }) {
+                historySlice = null
+                hasOlder = past.size >= 39
+                jumpTarget = target
+                navigationVersion++
+            } else if (historySlice.orEmpty().any { it.id == target }) {
+                jumpTarget = target
+                navigationVersion++
+            } else {
+                if (loadingOlder) return
+                loading = true
+                database({ pageAt(id,target) }) { page ->
+                    if (activeId == id && page.any { it.id == target }) {
+                        historySlice = page
+                        hasOlder = page.size >= 40
+                        jumpTarget = target
+                        navigationVersion++
+                    }
+                    loading = false
+                }
+            }
+            return
+        }
         flushDraft()
         stop()
         loading = true

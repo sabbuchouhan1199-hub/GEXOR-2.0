@@ -14,11 +14,18 @@ import kotlinx.coroutines.sync.withLock
 import org.json.JSONObject
 import java.io.File
 import java.io.RandomAccessFile
-import java.net.URL
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+import okhttp3.Call
+import okhttp3.Callback
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
 import java.util.UUID
 import androidx.core.content.edit
 import android.content.SharedPreferences
-import javax.net.ssl.HttpsURLConnection
 
 object ReportSync {
     private const val api = "https://api.github.com/repos/sabbuchouhan1199-hub/GEXOR-CGDS"
@@ -26,12 +33,16 @@ object ReportSync {
     private const val periodicId = 40462
     private val uploads = Mutex()
     private var generation = 0L
-    private var active: HttpsURLConnection? = null
+    private val client = OkHttpClient.Builder()
+        .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false)
+        .connectTimeout(15, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS)
+        .writeTimeout(20, TimeUnit.SECONDS).build()
+    private var active: Call? = null
     fun prefs(context: Context) = context.getSharedPreferences("report-sync", Context.MODE_PRIVATE)
     @Synchronized fun connect(context: Context, value: String, enqueue: (Context) -> Unit = ::schedule) {
         CredentialStore(context, "report-credential", "gexor.report.v1").save(value)
         generation++
-        active?.disconnect()
+        active?.cancel()
         prefs(context).commitChecked { putBoolean("enabled", true).putBoolean("reconnect", false).putString("status", "Waiting for sync") }
         enqueue(context)
     }
@@ -59,7 +70,7 @@ object ReportSync {
         generation++
         prefs(context).commitChecked { putBoolean("enabled", false).putBoolean("reconnect", false).putString("status", "Disconnected") }
         cancelJobs(context)
-        active?.disconnect()
+        active?.cancel()
         CredentialStore(context, "report-credential", "gexor.report.v1").remove()
     }
     @Synchronized fun schedule(context: Context) {
@@ -81,39 +92,47 @@ object ReportSync {
 
     // The saved credential is authoritative; a transport error must never remove it.
     fun hasSavedCredential(context: Context): Boolean = CredentialStore(context, "report-credential", "gexor.report.v1").isSaved()
-    private fun request(epoch: Long, path: String, token: String, body: JSONObject? = null): JSONObject {
-        val connection = URL(api + path).openConnection() as HttpsURLConnection
+    private suspend fun request(epoch: Long, path: String, token: String, body: JSONObject? = null): JSONObject {
+        val builder = Request.Builder().url(api + path)
+            .header("Authorization", "Bearer " + token)
+            .header("Accept", "application/vnd.github+json")
+            .header("User-Agent", "GEXOR-Android")
+            .header("X-GitHub-Api-Version", "2022-11-28")
+        if (body != null) builder.put(body.toString().toRequestBody("application/json".toMediaType()))
+        val call = client.newCall(builder.build())
         synchronized(this) {
             if (generation != epoch) throw CancellationException("Connection changed")
-            active = connection
+            active = call
         }
         try {
-            connection.instanceFollowRedirects = false
-            connection.connectTimeout = 15000
-            connection.readTimeout = 20000
-            connection.setRequestProperty("Authorization", "Bearer " + token)
-            connection.setRequestProperty("Accept", "application/vnd.github+json")
-            if (body != null) {
-                connection.requestMethod = "PUT"
-                connection.doOutput = true
-                connection.setRequestProperty("Content-Type", "application/json")
-                connection.outputStream.use { it.write(body.toString().toByteArray()) }
+            return suspendCancellableCoroutine { continuation ->
+                continuation.invokeOnCancellation { call.cancel() }
+                call.enqueue(object : Callback {
+                    override fun onFailure(call: Call, e: IOException) {
+                        continuation.resumeWith(Result.failure(e))
+                    }
+                    override fun onResponse(call: Call, response: Response) {
+                        val result = runCatching {
+                            response.use {
+                                if (!it.isSuccessful) {
+                                    val limited = it.code == 429 || it.header("Retry-After") != null ||
+                                        it.header("X-RateLimit-Remaining") == "0" ||
+                                        (it.code == 403 && it.body.string().contains("rate limit", true))
+                                    throw HttpFailure(it.code, limited)
+                                }
+                                JSONObject(it.body.string())
+                            }
+                        }
+                        continuation.resumeWith(result)
+                    }
+                })
             }
-            val code = connection.responseCode
-            if (code !in 200..299) {
-                val limited = code == 429 || connection.getHeaderField("Retry-After") != null ||
-                    connection.getHeaderField("X-RateLimit-Remaining") == "0" ||
-                    (code == 403 && connection.errorStream?.bufferedReader()?.use { it.readText() }?.contains("rate limit", true) == true)
-                throw HttpFailure(code, limited)
-            }
-            return JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
         } finally {
-            connection.disconnect()
-            synchronized(this) { if (active === connection) active = null }
+            synchronized(this) { if (active === call) active = null }
         }
     }
 
-    internal fun drainLegacy(file: File, prefs: SharedPreferences, send: (String, ByteArray) -> Unit) {
+    internal inline fun drainLegacy(file: File, prefs: SharedPreferences, send: (String, ByteArray) -> Unit) {
         if (!file.exists()) return
         RandomAccessFile(file, "r").use { input ->
             val limit = input.length()
@@ -150,7 +169,7 @@ object ReportSync {
 
     suspend fun upload(context: Context): Boolean = upload(context, ::request)
 
-    internal suspend fun upload(context: Context, exchange: (Long, String, String, JSONObject?) -> JSONObject): Boolean = uploads.withLock {
+    internal suspend fun upload(context: Context, exchange: suspend (Long, String, String, JSONObject?) -> JSONObject): Boolean = uploads.withLock {
         val prefs = prefs(context)
         val epoch = synchronized(this) {
             if (!prefs.getBoolean("enabled", false)) return@withLock false
@@ -161,8 +180,8 @@ object ReportSync {
             val vault = CredentialStore(context, "report-credential", "gexor.report.v1")
             val saved = try { vault.isSaved() } catch (e: Exception) { throw UnreadableCredential(e) }
             if (!saved) throw MissingCredential()
-            vault.withValue { bytes ->
-                val token = bytes?.toString(Charsets.UTF_8) ?: throw MissingCredential()
+            val token = vault.withValue { bytes -> bytes?.toString(Charsets.UTF_8) ?: throw MissingCredential() }
+            run {
                 if (!exchange(epoch, "", token, null).getBoolean("private")) throw UnsafeRepository()
                 synchronized(this) {
                     if (epoch != generation) throw CancellationException("Connection changed")
@@ -172,7 +191,7 @@ object ReportSync {
                     prefs.commitChecked { putString("install", it) }
                 }
                 var sent = false
-                fun send(name: String, batch: ByteArray) {
+                suspend fun send(name: String, batch: ByteArray) {
                     job.ensureActive()
                     val path = reportPath(install, name)
                     val label = path.removePrefix("/contents/reports/").substringBefore("/").takeIf { it.startsWith("build-") } ?: "legacy-unversioned"
@@ -184,10 +203,19 @@ object ReportSync {
                         val existing = exchange(epoch, path, token, null).getString("content")
                         check(Base64.decode(existing, Base64.DEFAULT).contentEquals(batch))
                     }
+                    job.ensureActive()
+                    synchronized(this) { if (epoch != generation) throw CancellationException("Connection changed") }
                     sent = true
                 }
-                drainLegacy(File(context.noBackupFilesDir, "p4-events.txt"), prefs, ::send)
-                Diagnostics.queue(context).drain(::send)
+                drainLegacy(File(context.noBackupFilesDir, "p4-events.txt"), prefs) { name, bytes -> send(name, bytes) }
+                for (file in Diagnostics.queue(context).pending()) {
+                    send(file.name, file.readBytes())
+                    job.ensureActive()
+                    synchronized(this) {
+                        if (epoch != generation) throw CancellationException("Connection changed")
+                        check(file.delete())
+                    }
+                }
                 synchronized(this) {
                     if (epoch == generation) {
                         prefs.edit {
