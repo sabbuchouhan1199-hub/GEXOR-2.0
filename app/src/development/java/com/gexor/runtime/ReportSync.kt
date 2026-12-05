@@ -44,6 +44,9 @@ object ReportSync {
             prefs(context).commitChecked { remove("offset").remove("pendingEnd") }
         }
     }
+    // Core KTX edit(commit = true) discards the Boolean commit result.
+    // Durable queue checkpoints must fail if preferences cannot be persisted.
+    @android.annotation.SuppressLint("UseKtx")
     private inline fun SharedPreferences.commitChecked(change: SharedPreferences.Editor.() -> Unit) {
         val editor = edit()
         editor.change()
@@ -187,17 +190,17 @@ object ReportSync {
                 Diagnostics.queue(context).drain(::send)
                 synchronized(this) {
                     if (epoch == generation) {
-                        val edit = prefs.edit()
-                        if (sent) {
-                            val now = java.time.Instant.now().toString()
-                            edit.putString("lastSuccessfulSync", now).putString("status", "Last synced " + now)
-                        } else {
-                            val previous = prefs.getString("status", "").orEmpty()
-                            if (!prefs.contains("lastSuccessfulSync") && previous.startsWith("Last synced "))
-                                edit.putString("lastSuccessfulSync", previous.removePrefix("Last synced "))
-                            edit.putString("status", "Connected · No pending reports")
+                        prefs.edit {
+                            if (sent) {
+                                val now = java.time.Instant.now().toString()
+                                putString("lastSuccessfulSync", now).putString("status", "Last synced " + now)
+                            } else {
+                                val previous = prefs.getString("status", "").orEmpty()
+                                if (!prefs.contains("lastSuccessfulSync") && previous.startsWith("Last synced "))
+                                    putString("lastSuccessfulSync", previous.removePrefix("Last synced "))
+                                putString("status", "Connected · No pending reports")
+                            }
                         }
-                        edit.apply()
                     }
                 }
             }
