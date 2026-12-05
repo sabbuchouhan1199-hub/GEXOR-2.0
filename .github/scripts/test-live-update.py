@@ -100,6 +100,17 @@ def seed_upgrade_settings():
     tap("Save key", 25)
     tap("Saved on device · Unverified", 25, click=False)
 
+def seed_history():
+    tap("Open navigation menu", 20, "content-desc")
+    tap("Chat", 20)
+    tap("Ask anything…", 20)
+    shell("input", "text", "Migration-fixture-148")
+    tap("Send", 20, "content-desc")
+    tap("Copy response", 25, "content-desc", click=False)
+    tap("New chat", 20, "content-desc")
+    tap("How can I help you?", 20, click=False)
+
+
 def verify_saved_credentials():
     # Network remains disabled. Never send fixture tokens to GitHub.
     shell("am", "force-stop", PACKAGE)
@@ -115,6 +126,8 @@ def verify_saved_credentials():
 if __name__ == "__main__":
     if sys.argv[1] == "seed":
         seed_upgrade_settings()
+    elif sys.argv[1] == "seed-history":
+        seed_history()
     elif sys.argv[1] == "verify":
         verify_saved_credentials()
     else:

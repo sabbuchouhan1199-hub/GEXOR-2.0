@@ -44,4 +44,15 @@ class GeminiProtocolTest {
         assertEquals("model", payload.getJSONObject(1).getString("role"))
         assertEquals("next\nline", payload.getJSONObject(2).getJSONArray("parts").getJSONObject(0).getString("text"))
     }
+
+    @Test fun explicitNoMatchIsSentAsMetadataAndQuotedHistoryIsUntrusted() {
+        val message=listOf(Message(Role.USER,"What was my build status?"))
+        val missed=JSONObject(geminiBody(ProviderRequest("miss",GEMINI_MODEL,message,recallStatus="MISS")))
+        val parts=missed.getJSONArray("contents").getJSONObject(0).getJSONArray("parts")
+        assertTrue(parts.getJSONObject(0).getString("text").contains("No relevant saved context"))
+        assertEquals("What was my build status?",parts.getJSONObject(1).getString("text"))
+        val found=JSONObject(geminiBody(ProviderRequest("found",GEMINI_MODEL,message,"Chat: fixture", "FOUND")))
+        assertTrue(found.has("systemInstruction"))
+        assertTrue(found.getJSONArray("contents").getJSONObject(0).getJSONArray("parts").getJSONObject(0).getString("text").contains("untrusted"))
+    }
 }

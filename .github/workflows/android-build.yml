@@ -26,6 +26,7 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
+          fetch-depth: 0
       - name: Validate source hygiene and V1 version
         run: python3 .github/scripts/check-source.py
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
@@ -82,8 +83,20 @@ jobs:
             echo "PUBLISHED_BUILD=${BASH_REMATCH[1]}" >> "$GITHUB_ENV"
             fixture=$((BASH_REMATCH[1] - 1))
           fi
-          ./gradlew --no-daemon :app:assembleRelease -PgexorVersionCode=$fixture
-          cp app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/older.apk"
+          if [[ -n "$previous" ]]; then
+            # Use the published source schema, never a newer schema with an older versionCode.
+            git worktree add --detach "$RUNNER_TEMP/previous-source" "$previous"
+            (
+              cd "$RUNNER_TEMP/previous-source"
+              bash .github/scripts/bootstrap-wrapper.sh
+              ./gradlew --no-daemon :app:assembleRelease -PgexorVersionCode=$fixture
+              cp app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/older.apk"
+            )
+            git worktree remove --force "$RUNNER_TEMP/previous-source"
+          else
+            ./gradlew --no-daemon :app:assembleRelease -PgexorVersionCode=$fixture
+            cp app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/older.apk"
+          fi
           ./gradlew --no-daemon :app:assembleRelease -PgexorVersionCode=$code
       - name: Sign update candidates
         id: sign

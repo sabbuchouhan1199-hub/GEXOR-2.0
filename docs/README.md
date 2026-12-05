@@ -27,3 +27,5 @@ Accepted foundation baseline: signed build 123 (1.0.1), automated gates passed a
 - [15 — V1.0.3 live Gemini and final acceptance](v1-docs/15-V1.0.3-LIVE-GEMINI.md). Accepted build 141 (historical).
 
 - [16 — V1.0.4 local history and device checklist](v1-docs/16-V1.0.4-LOCAL-HISTORY.md). **Current accepted personal build: 148 (V1.0.4).** Automated gates, owner checklist and matching CGDS evidence verified; see acceptance limitations in the linked record.
+
+- [17 — V1.0.5 context and storage refinement](v1-docs/17-V1.0.5-CONTEXT-AND-STORAGE.md). P1–P11 approved; implementation candidate. Build 148 remains accepted until new CI and physical evidence pass.

@@ -77,4 +77,64 @@ class HistoryFlowTest {
         }
         Unit
     }
+
+    @Test fun noMatchPrivacyAndTemporaryRequestsNeverTriggerExtraProviderCalls() = runBlocking {
+        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+        val name = "history-privacy-" + UUID.randomUUID() + ".db"
+        val calls = mutableListOf<ProviderRequest>()
+        val fake = AIProvider { request ->
+            calls.add(request)
+            flowOf(StreamEvent.Delta("fixture answer"),StreamEvent.Completed)
+        }
+        withContext(Dispatchers.Main) {
+            val owner = ViewModelStore()
+            val chat = ViewModelProvider.create(owner,ViewModelProvider.NewInstanceFactory())[ChatState::class]
+            suspend fun ready() = withTimeout(10000) {
+                while(chat.loading || chat.busy) delay(10)
+                assertFalse(chat.storageError)
+            }
+            suspend fun send(text: String) { chat.edit(text);chat.send();ready() }
+            try {
+                chat.configure(fake,true)
+                chat.attach(HistoryStore(ctx,name));ready()
+                send("Build sapphire milestone")
+                val original=chat.headers.single().id
+                chat.newChat()
+                send("Mere app me last build status kya tha")
+                assertEquals("FOUND",calls.last().recallStatus)
+                assertTrue(calls.last().reference.orEmpty().contains("sapphire"))
+                assertEquals(2,calls.size)
+                send("What did we decide about lunar basil?")
+                assertEquals("MISS",calls.last().recallStatus)
+                assertNull(calls.last().reference)
+                chat.setFlags(original,allowed=false)
+                send("What did we decide about sapphire milestone?")
+                assertEquals("MISS",calls.last().recallStatus)
+                chat.setGlobalRecall(false)
+                send("What did we decide about build sapphire?")
+                assertEquals("DISABLED",calls.last().recallStatus)
+                send("How do I build an app?")
+                assertEquals("NONE",calls.last().recallStatus)
+                assertNull(calls.last().reference)
+                chat.openChat(original);ready()
+                chat.edit("saved draft");chat.checkpoint()
+                chat.newChat()
+                chat.openChat(original);ready()
+                assertEquals("saved draft",chat.draft)
+                val count=chat.headers.size
+                chat.newTemporaryChat()
+                send("What did we decide about sapphire?")
+                assertEquals("DISABLED",calls.last().recallStatus)
+                assertEquals(count,chat.headers.size)
+                assertEquals(7,calls.size)
+                chat.newChat()
+                assertFalse(chat.temporary)
+                assertNull(chat.latest)
+            } finally {
+                owner.clear()
+                withContext(HistoryStore.worker) { ctx.deleteDatabase(name) }
+            }
+        }
+        Unit
+    }
 }

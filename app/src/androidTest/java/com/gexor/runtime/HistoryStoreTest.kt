@@ -8,7 +8,7 @@ import org.junit.Test
 import java.util.UUID
 
 class HistoryStoreTest {
-    @Test fun coldRestoreRecoversVisiblePrefixAndUsageAndKeepsOnlyTenLookupCandidates() {
+    @Test fun coldRestoreRecoversVisiblePrefixAndUsageAndSearchesOldestChat() {
         val ctx = InstrumentationRegistry.getInstrumentation().targetContext
         val name = "fixture-" + UUID.randomUUID() + ".db"
         try {
@@ -28,7 +28,8 @@ class HistoryStoreTest {
                 assertEquals(2,turns.size)
                 assertEquals(StreamState(Phase.INTERRUPTED,"visible"),turns.last().reply)
                 assertEquals("Custom topic",db.headers().first().title)
-                assertTrue(db.matches("Token0",db.headers()).isEmpty())
+                db.recoverInterrupted()
+                assertEquals("0",db.matches("Token0",db.headers()).single().chatId)
                 assertEquals("10",db.matches("Token10",db.headers()).single().chatId)
                 val usage = TokenUsage(12,4,18,2)
                 db.save(turns.last().copy(reply = StreamState(Phase.COMPLETED,"done",usage = usage),sources = listOf("3")))

@@ -10,6 +10,7 @@ if [[ -n "${PUBLISHED_BUILD:-}" && "${DISTRIBUTE:-}" == true ]]; then
     python3 .github/scripts/test-live-update.py "$PUBLISHED_BUILD"
 fi
 python3 .github/scripts/test-live-update.py seed
+python3 .github/scripts/test-live-update.py seed-history
 for attempt in {1..20}; do
     if adb shell test -s "$dir/no_backup/report-credential"; then break; fi
     sleep 1
