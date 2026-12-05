@@ -167,14 +167,28 @@ internal class HistoryStore(context: Context, name: String = "chat-history.db") 
         val eligible = candidates.filter { it.recallAllowed && !it.archived }.associateBy { it.id }
         val terms = recallTerms(prompt)
         val ranked = mutableMapOf<String,Passage>()
+        val seenChats=mutableSetOf<String>()
         val multi = wantsSeveral(prompt)
         val recent = wantsRecent(prompt)
+        val order = if (recent && terms.size<=2 && !multi) compareByDescending<Passage> { it.updated }.thenByDescending { it.score }
+            else compareByDescending<Passage> { it.score }.thenByDescending { it.updated }
+        // Scan every matching eligible row, but retain only a small ranked candidate pool.
+        // The limit is on retained results, not the number of chats searched.
         fun consider(header: ChatHeader, turn: ChatTurn) {
             val p = bestPassage(prompt,header,sequenceOf(turn)) ?: return
+            seenChats.add(header.id)
             val key = if (multi) turn.id else header.id
             val old = ranked[key]
-            val prefer = old == null || if (recent && terms.size <= 2) p.updated > old.updated || (p.updated == old.updated && p.score > old.score) else p.score > old.score
-            if (prefer) ranked[key] = p
+            if (old != null) {
+                if (order.compare(p,old)<0) ranked[key]=p
+            } else if (ranked.size<64) ranked[key]=p
+            else {
+                val worst=ranked.entries.maxWithOrNull { a,b -> order.compare(a.value,b.value) } ?: return
+                if(order.compare(p,worst.value)<0) {
+                    ranked.remove(worst.key)
+                    ranked[key]=p
+                }
+            }
         }
         if (terms.isEmpty()) {
             if (!wantsRecent(prompt)) return emptyList()
@@ -186,7 +200,6 @@ internal class HistoryStore(context: Context, name: String = "chat-history.db") 
             eligible[c.getString(c.getColumnIndexOrThrow("chat_id"))]?.let { consider(it,readTurn(c)) }
         } }
         val titleHits = readableDatabase.rawQuery("SELECT c.id FROM chat c JOIN title_search ON c.rowid=title_search.docid WHERE title_search MATCH ?",arrayOf(searchExpression(terms))).use { c -> buildList { while(c.moveToNext()) add(c.getString(0)) } }
-        val seenChats=ranked.values.map { it.chatId }.toSet()
         for (id in titleHits) {
             val header = eligible[id] ?: continue
             if(id !in seenChats) page(header.id, 8).asReversed().forEach { consider(header,it) }
