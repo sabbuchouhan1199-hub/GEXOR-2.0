@@ -283,11 +283,16 @@ internal class HistoryStore(context: Context, name: String = "chat-history.db") 
     fun search(query: String, provider: String? = null, since: Long = 0, offset: Int = 0): List<SearchHit> {
         val terms = normalizedTerms(query).take(24).toSet()
         if (terms.isEmpty()) return emptyList()
-        // Alias spellings share a canonical indexed token. One FTS expression per table
-        // requires every distinct query term, with prefix matching for each term.
-        val expression = indexedExpression(terms, all = true, prefix = true)
-        val contentHits = "SELECT docid FROM turn_search WHERE turn_search MATCH ?"
-        val titleHits = "SELECT docid FROM title_search WHERE title_search MATCH ?"
+        // Android's FTS4 parser does not consistently recognize explicit AND.
+        // Aliases are canonicalized when indexed; intersect independent prefix
+        // hits in SQL to require every distinct term on the same indexed row.
+        // At most 24 lookups per table, with no extra alias lookups.
+        val expressions = terms.map { "\"$it*\"" }
+        fun hits(table: String) = expressions.joinToString(" INTERSECT ") {
+            "SELECT docid FROM $table WHERE $table MATCH ?"
+        }
+        val contentHits = hits("turn_search")
+        val titleHits = hits("title_search")
         val filter = if (provider == null) "" else " AND t.model=?"
         val titleFilter = if (provider == null) "" else " AND x.model=?"
         val sql = """WITH content_hits AS ($contentHits), title_hits AS ($titleHits)
@@ -303,7 +308,7 @@ internal class HistoryStore(context: Context, name: String = "chat-history.db") 
                     ) AND x.created>=?$titleFilter GROUP BY x.chat_id
             ) AND t.created>=?$filter ORDER BY t.rowid DESC LIMIT 60 OFFSET ?"""
         val args = buildList {
-            add(expression); add(expression); add(since.toString()); if(provider!=null)add(provider)
+            addAll(expressions); addAll(expressions); add(since.toString()); if(provider!=null)add(provider)
             add(since.toString()); if(provider!=null)add(provider); add(offset.toString())
         }.toTypedArray()
         return readableDatabase.rawQuery(sql,args).use { c -> buildList {

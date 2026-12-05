@@ -22,7 +22,10 @@ class GeminiProtocolTest {
             val result = kotlinx.coroutines.withTimeout(5000) {
                 provider.stream(ProviderRequest("fixture", GEMINI_MODEL, listOf(Message(Role.USER, "test")))).toList()
             }
-            assertEquals(listOf(StreamEvent.Problem("Saved Gemini API key could not be read. Re-save it in AI integration.")), result)
+            assertEquals(1, result.size)
+            assertTrue(result.single() is StreamEvent.Problem)
+            assertEquals("Saved Gemini API key could not be read. Re-save it in AI integration.",
+                (result.single() as StreamEvent.Problem).detail)
         } finally { file.delete() }
         Unit
     }

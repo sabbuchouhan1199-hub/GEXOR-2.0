@@ -28,8 +28,8 @@ internal fun indexText(text: String): String? {
     val indexed = words.replace(normalized) { match -> aliases[match.value] ?: match.value }
     return indexed.takeUnless { it == text }
 }
-internal fun indexedExpression(terms: Collection<String>, all: Boolean = false, prefix: Boolean = false) =
-    terms.distinct().joinToString(if (all) " AND " else " OR ") { "\"$it${if (prefix) "*" else ""}\"" }
+internal fun indexedExpression(terms: Collection<String>) =
+    terms.distinct().joinToString(" OR ") { "\"$it\"" }
 internal fun queryTerms(terms: Collection<String>): Set<String> = (terms + aliases.filterValues { it in terms }.keys).toSet()
 internal fun wordCount(text: String) = tokens(text).size
 private val greetings = setOf("hi","hello","hey","bro","bhai","yaar","namaste","हाय","हेलो","भाई","ok","okay","thanks","please","suno","haan","ha")

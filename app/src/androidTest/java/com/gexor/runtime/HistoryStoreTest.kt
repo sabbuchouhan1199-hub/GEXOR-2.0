@@ -103,9 +103,13 @@ class HistoryStoreTest {
                 }
                 add("both","Notes","बिल्ड एपीके","oﬃce ＡＢＣ")
                 add("one","Other","build","unrelated")
+                add("other","Unrelated","apk","nothing relevant")
+                add("split","Notes","build","apk")
+                val split = db.headers().first { it.id == "split" }
+                db.start(split, ChatTurn("split-other","different","fixture","epoch",StreamState(Phase.COMPLETED,"other")))
                 add("title","Build APK","plain","plain")
-                assertEquals(setOf("both","title"),db.search("build apk").map { it.chatId }.toSet())
-                assertEquals(setOf("both","title"),db.search("बिल्ड apk").map { it.chatId }.toSet())
+                assertEquals(setOf("both","split","title"),db.search("build apk").map { it.chatId }.toSet())
+                assertEquals(setOf("both","split","title"),db.search("बिल्ड apk").map { it.chatId }.toSet())
                 assertEquals("both",db.search("office abc").single().chatId)
                 assertEquals("oﬃce ＡＢＣ",db.turns("both").single().reply.text)
                 add("prompt","Other notes","ｏｆｆｉｃｅ","done")
