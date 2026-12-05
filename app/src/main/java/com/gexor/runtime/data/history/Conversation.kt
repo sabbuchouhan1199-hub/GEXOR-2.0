@@ -49,7 +49,7 @@ private val filler = tokens("what did we i you about recap summarize summary tel
 data class Passage(val chatId: String, val text: String, val score: Int, val turnId: String = "", val updated: Long = 0)
 data class SearchHit(val chatId: String, val turnId: String, val title: String, val excerpt: String, val updated: Long)
 internal fun recallTerms(prompt: String): Set<String> = normalizedTerms(prompt).filter { it !in filler && it !in greetings && it !in setOf("last","latest","my","our","app","status","ka","me","kya","mere","mera","meri","humare","hamare") }.take(24).toSet()
-internal fun searchExpression(terms: Collection<String>): String = queryTerms(terms).take(48).joinToString(" OR ") { "\"$it\"" }
+internal fun searchExpression(terms: Collection<String>, prefix: Boolean = false): String = queryTerms(terms).take(48).joinToString(" OR ") { if(prefix) "$it*" else "\"$it\"" }
 internal fun wantsRecent(prompt: String) = Regex("""(?iu)\b(?:last|latest|recent|previous|yesterday|kal|pichh?l[iea]|pichl[iea])\b|पिछल|आखिरी|कल का""").containsMatchIn(prompt)
 internal fun wantsSeveral(prompt: String) = Regex("""(?iu)\b(?:all|both|multiple|compare|across|sab|saari|sari|dono|compare|summary|recap)\b|सभी|सारी|दोनों""").containsMatchIn(prompt)
 internal fun permitsRecall(prompt: String) = !declineHistory.containsMatchIn(prompt)

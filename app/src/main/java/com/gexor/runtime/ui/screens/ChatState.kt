@@ -16,6 +16,10 @@ import com.gexor.runtime.data.history.*
 import java.util.UUID
 
 private const val CONTEXT_CHARS = 24000
+private fun modelBudget(model: String) = when(model) {
+    GEMINI_MODEL, "offline-demo" -> CONTEXT_CHARS
+    else -> 12000
+}
 
 internal fun boundedContextTurns(turns: List<Message>, promptLength: Int): List<Message> {
     val budget = (CONTEXT_CHARS - promptLength).coerceAtLeast(0)
@@ -418,19 +422,30 @@ class ChatState(private var provider: AIProvider = OfflineProvider(), dispatcher
     private fun generate(turn: ChatTurn, sources: List<Passage>, candidates: List<ChatTurn>, status: String) {
         val reference = sources.take(3).joinToString("\n\n---\n\n") { it.text }.take(TOTAL_REFERENCE_LIMIT).takeIf { it.isNotEmpty() }
         val prompt = Message(Role.USER,turn.prompt)
-        val length = prompt.text.length + (reference?.length ?: 0)
+        val length = prompt.text.length + (reference?.length ?: 0) + if(status=="NONE") 0 else 512
         val eligible = candidates.asSequence().filter {
             it.id != turn.id && it.epoch == epoch && !it.local && it.reply.text.isNotBlank() &&
                 it.reply.phase in setOf(Phase.COMPLETED, Phase.CANCELED, Phase.INTERRUPTED)
         }.distinctBy { it.id }.toList()
-        val pairs = eligible.flatMap {
-            val capacity = (CONTEXT_CHARS - length - it.prompt.length).coerceAtLeast(0)
-            val reply = it.reply.text.takeLast(capacity).let { tail ->
-                if (tail.firstOrNull()?.isLowSurrogate() == true) tail.drop(1) else tail
-            }
-            listOf(Message(Role.USER,it.prompt,it.id),Message(Role.ASSISTANT,reply,it.id))
+        val budget = (modelBudget(turn.model)-length).coerceAtLeast(0)
+        val terms=recallTerms(turn.prompt)
+        val indexed=eligible.withIndex().toList()
+        val newest=indexed.takeLast(2).asReversed()
+        val older=indexed.dropLast(minOf(2,indexed.size)).sortedWith(compareByDescending<IndexedValue<ChatTurn>> {
+            normalizedTerms(it.value.prompt+" "+it.value.reply.text).toSet().intersect(terms).size
+        }.thenByDescending { it.index })
+        var remaining=budget
+        val selected=mutableListOf<Pair<Int,List<Message>>>()
+        for ((index,item) in newest+older) {
+            val room=remaining-item.prompt.length
+            if(room<=0) continue
+            if(item.reply.text.length>room && selected.isNotEmpty()) continue
+            val reply=item.reply.text.takeLast(room).let { if(it.firstOrNull()?.isLowSurrogate()==true) it.drop(1) else it }
+            if(reply.isBlank()) continue
+            selected.add(index to listOf(Message(Role.USER,item.prompt,item.id),Message(Role.ASSISTANT,reply,item.id)))
+            remaining-=item.prompt.length+reply.length
         }
-        val context = boundedContextTurns(pairs,length)
+        val context=selected.sortedBy { it.first }.flatMap { it.second }
         latest = turn.copy(sources=sources.map { it.chatId },sourceTurns=sources.map { it.turnId },recallStatus=status,contextTurns=context.map { it.id }.distinct())
         processing = if (live) "Thinking…" else "Working…"
         session.start(provider,ProviderRequest(UUID.randomUUID().toString(),turn.model,context + prompt,reference,status),wordByWord=live) { if (live) verified = true }

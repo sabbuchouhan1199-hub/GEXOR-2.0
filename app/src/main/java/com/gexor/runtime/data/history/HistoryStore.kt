@@ -88,7 +88,8 @@ internal class HistoryStore(context: Context, name: String = "chat-history.db") 
         fun size(name: String) = readableDatabase.rawQuery("PRAGMA $name",null).use { it.moveToFirst(); it.getLong(0) }
         val logical=size("page_count") * size("page_size")
         val path=readableDatabase.path
-        return maxOf(logical,java.io.File(path).length()) + java.io.File(path+"-wal").length() + java.io.File(path+"-shm").length()
+        val file=java.io.File(path)
+        return (if(file.exists()) file.length() else logical) + java.io.File(path+"-wal").length() + java.io.File(path+"-shm").length()
     }
     fun active(): String? = readableDatabase.rawQuery("SELECT active FROM workspace", null).use { it.moveToFirst(); it.getString(0) }
     fun select(id: String?) { writableDatabase.execSQL("UPDATE workspace SET active=?", arrayOf(id)) }
@@ -185,9 +186,10 @@ internal class HistoryStore(context: Context, name: String = "chat-history.db") 
             eligible[c.getString(c.getColumnIndexOrThrow("chat_id"))]?.let { consider(it,readTurn(c)) }
         } }
         val titleHits = readableDatabase.rawQuery("SELECT c.id FROM chat c JOIN title_search ON c.rowid=title_search.docid WHERE title_search MATCH ?",arrayOf(searchExpression(terms))).use { c -> buildList { while(c.moveToNext()) add(c.getString(0)) } }
+        val seenChats=ranked.values.map { it.chatId }.toSet()
         for (id in titleHits) {
             val header = eligible[id] ?: continue
-            if(ranked.values.none { it.chatId == id }) page(header.id, 8).asReversed().forEach { consider(header,it) }
+            if(id !in seenChats) page(header.id, 8).asReversed().forEach { consider(header,it) }
         }
         val ordered = ranked.values.sortedWith(compareByDescending<Passage> { it.score }.thenByDescending { it.updated })
         if (recent && ordered.isNotEmpty() && !multi) {
@@ -197,14 +199,14 @@ internal class HistoryStore(context: Context, name: String = "chat-history.db") 
         return ordered
     }
     fun context(id: String, epoch: String, current: String, query: String): List<ChatTurn> {
-        val recent = readableDatabase.rawQuery("SELECT * FROM turn WHERE chat_id=? AND epoch=? AND id<>? AND local=0 ORDER BY rowid DESC LIMIT 12",arrayOf(id,epoch,current)).use { c ->
+        val recent = readableDatabase.rawQuery("SELECT * FROM turn WHERE chat_id=? AND epoch=? AND id<>? AND local=0 AND reply<>'' AND phase IN ('COMPLETED','CANCELED','INTERRUPTED') ORDER BY rowid DESC LIMIT 12",arrayOf(id,epoch,current)).use { c ->
             buildList { while(c.moveToNext()) add(readTurn(c)) }
         }
         val terms = recallTerms(query)
         if (terms.isEmpty()) return recent.asReversed()
         val h = ChatHeader(id,"",true,0)
         val extra = mutableListOf<Pair<ChatTurn,Int>>()
-        readableDatabase.rawQuery("SELECT t.* FROM turn t JOIN turn_search ON t.rowid=turn_search.docid WHERE turn_search MATCH ? AND t.chat_id=? AND t.epoch=? AND t.id<>? AND t.local=0 ORDER BY t.rowid DESC",arrayOf(searchExpression(terms),id,epoch,current)).use { c ->
+        readableDatabase.rawQuery("SELECT t.* FROM turn t JOIN turn_search ON t.rowid=turn_search.docid WHERE turn_search MATCH ? AND t.chat_id=? AND t.epoch=? AND t.id<>? AND t.local=0 AND t.reply<>'' AND t.phase IN ('COMPLETED','CANCELED','INTERRUPTED') ORDER BY t.rowid DESC",arrayOf(searchExpression(terms),id,epoch,current)).use { c ->
             val seen = recent.map { it.id }.toSet()
             while(c.moveToNext()) {
                 val t = readTurn(c)
@@ -222,7 +224,7 @@ internal class HistoryStore(context: Context, name: String = "chat-history.db") 
     fun search(query: String, provider: String? = null, since: Long = 0, offset: Int = 0): List<SearchHit> {
         val terms = normalizedTerms(query).take(24).toSet()
         if (terms.isEmpty()) return emptyList()
-        val match = searchExpression(terms)
+        val match = searchExpression(terms,prefix=true)
         val filter = if (provider == null) "" else " AND t.model=?"
         val titleFilter = if (provider == null) "" else " AND x.model=?"
         val sql = """SELECT t.*,c.title AS chat_title FROM turn t JOIN chat c ON c.id=t.chat_id
