@@ -75,13 +75,13 @@ class AppUpdates(private val app: Application) : AndroidViewModel(app) {
     }
 
     private val cache = app.getSharedPreferences("update-checks", 0)
-    var developmentUpdates by mutableStateOf(cache.getBoolean("developmentUpdates", false))
-        private set
+    private var developmentEnabled by mutableStateOf(cache.getBoolean("developmentUpdates", false))
+    val developmentUpdates: Boolean get() = developmentEnabled
     private var lastAttempt = -60_000L
 
     fun setDevelopmentUpdates(enabled: Boolean) {
         if (checking || downloading || installFile != null || enabled == developmentUpdates) return
-        developmentUpdates = enabled
+        developmentEnabled = enabled
         cache.edit {
             putBoolean("developmentUpdates", enabled)
             remove("release")
