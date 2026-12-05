@@ -237,6 +237,7 @@ object ReportSync {
             job.ensureActive()
             false
         } catch (e: Exception) {
+            job.ensureActive()
             synchronized(this) {
                 if (epoch != generation) return@withLock false
                 val reconnect = e is HttpFailure && needsReconnect(e) || e is MissingCredential || e is UnreadableCredential || e is UnsafeRepository

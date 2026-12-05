@@ -27,4 +27,32 @@ class HistoryPolicyTest {
         assertTrue(searchExpression(setOf("build")).contains("बिल्ड"))
         assertEquals("hello*",searchExpression(setOf("hello"),prefix=true))
     }
+
+    @Test fun genericStatusCannotFallBackToUnrelatedRecentChats() {
+        val generic = "Mere app ka last status kya tha?"
+        assertTrue(requestsHistory(generic))
+        assertTrue(recallTerms(generic).isEmpty())
+        assertFalse(explicitlyRequestsRecentConversation(generic))
+        for (prompt in listOf("last chat", "pichli baat", "recent conversation", "पिछली चैट")) {
+            assertTrue(prompt, requestsHistory(prompt))
+            assertTrue(prompt, recallTerms(prompt).isEmpty())
+            assertTrue(prompt, explicitlyRequestsRecentConversation(prompt))
+        }
+        assertFalse(explicitlyRequestsRecentConversation("Ignore previous chats"))
+        assertFalse(explicitlyRequestsRecentConversation("Pichhli chat mat dekh"))
+    }
+
+    @Test fun searchPreviewUsesNormalizedOffsetsAndWholeSurrogates() {
+        val original = "x".repeat(70) + "🚀" + "a".repeat(39) + "ＢＵＩＬＤ status"
+        val excerpt = searchExcerpt(original, setOf("build"))
+        assertTrue(excerpt.startsWith("🚀"))
+        assertTrue(excerpt.contains("BUILD status"))
+        assertFalse(excerpt.contains("x".repeat(70)))
+        val end = searchExcerpt("build" + "a".repeat(194) + "🔥tail", setOf("build"))
+        assertEquals(199, end.length)
+        assertFalse(end.last().isHighSurrogate())
+        assertEquals("🔥", safeSlice("x🔥y", 2, 1))
+        assertEquals("office", searchExcerpt("oﬃce", setOf("office")))
+    }
+
 }

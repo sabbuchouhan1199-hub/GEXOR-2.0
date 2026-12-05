@@ -3,11 +3,12 @@ package com.gexor.runtime
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.test.platform.app.InstrumentationRegistry
-import com.gexor.runtime.data.history.HistoryStore
+import com.gexor.runtime.data.history.*
 import com.gexor.runtime.provider.*
 import com.gexor.runtime.ui.screens.ChatState
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flow
 import org.junit.Assert.*
 import org.junit.Test
 import java.util.UUID
@@ -137,4 +138,102 @@ class HistoryFlowTest {
         }
         Unit
     }
+
+    @Test fun genericStatusMissNeverTransmitsUnrelatedChats() = runBlocking {
+        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+        val name = "recall-miss-" + UUID.randomUUID() + ".db"
+        val calls = mutableListOf<ProviderRequest>()
+        val fake = AIProvider { request ->
+            calls.add(request)
+            flowOf(StreamEvent.Delta("fixture"), StreamEvent.Completed)
+        }
+        withContext(Dispatchers.Main) {
+            val owner = ViewModelStore()
+            val chat = ViewModelProvider.create(owner,ViewModelProvider.NewInstanceFactory())[ChatState::class]
+            suspend fun ready() = withTimeout(10000) {
+                while (chat.loading || chat.busy) delay(10)
+                assertFalse(chat.storageError)
+            }
+            try {
+                chat.configure(fake,true)
+                chat.attach(HistoryStore(ctx,name)); ready()
+                chat.edit("Garden watering"); chat.send(); ready()
+                val original = chat.headers.single().id
+                chat.newChat()
+                chat.edit("Mere app ka last status kya tha?"); chat.send(); ready()
+                assertEquals("MISS",calls.last().recallStatus)
+                assertNull(calls.last().reference)
+                assertTrue(chat.latest!!.sources.isEmpty())
+                assertEquals(2,calls.size)
+                chat.edit("recent conversation"); chat.send(); ready()
+                assertEquals("FOUND",calls.last().recallStatus)
+                assertEquals(listOf(original),chat.latest!!.sources)
+            } finally {
+                owner.clear()
+                withContext(HistoryStore.worker) { ctx.deleteDatabase(name) }
+            }
+        }
+        Unit
+    }
+
+    @Test fun sameChatSourceNavigationKeepsLiveStreamAndDraft() = runBlocking {
+        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+        val name = "stream-navigation-" + UUID.randomUUID() + ".db"
+        val finish = CompletableDeferred<Unit>()
+        val fake = AIProvider {
+            flow {
+                emit(StreamEvent.Delta("first"))
+                finish.await()
+                emit(StreamEvent.Delta(" second"))
+                emit(StreamEvent.Completed)
+            }
+        }
+        withContext(HistoryStore.worker) {
+            HistoryStore(ctx,name).use { db ->
+                val header = ChatHeader("chat","Fixture",true,1)
+                repeat(45) { i ->
+                    db.start(header,ChatTurn("turn-$i","Question $i","fixture","initial",StreamState(Phase.COMPLETED,"Answer $i")))
+                }
+            }
+        }
+        withContext(Dispatchers.Main) {
+            val owner = ViewModelStore()
+            val chat = ViewModelProvider.create(owner,ViewModelProvider.NewInstanceFactory())[ChatState::class]
+            suspend fun waitFor(predicate: () -> Boolean) = withTimeout(10000) {
+                while (!predicate()) delay(10)
+                assertFalse(chat.storageError)
+            }
+            try {
+                chat.configure(fake,true)
+                chat.attach(HistoryStore(ctx,name))
+                waitFor { !chat.loading }
+                chat.edit("Continue"); chat.send()
+                waitFor { chat.latest?.reply?.phase == Phase.STREAMING }
+                val liveId = chat.latest!!.id
+                chat.edit("unsent draft")
+                chat.openChat("chat","turn-44")
+                assertTrue(chat.busy)
+                assertEquals(liveId,chat.latest!!.id)
+                assertEquals("turn-44",chat.jumpTarget)
+                chat.openChat("chat","turn-0")
+                waitFor { !chat.loading }
+                assertTrue(chat.busy)
+                assertEquals("turn-0",chat.historySlice!!.last().id)
+                assertEquals(liveId,chat.latest!!.id)
+                assertEquals("unsent draft",chat.draft)
+                finish.complete(Unit)
+                waitFor { !chat.busy }
+                assertEquals(Phase.COMPLETED,chat.latest!!.reply.phase)
+                assertEquals("first second",chat.latest!!.reply.text)
+                chat.jumpLatest()
+                assertEquals(liveId,chat.visibleTurns.last().id)
+            } finally {
+                finish.complete(Unit)
+                owner.clear()
+                withContext(HistoryStore.worker) { ctx.deleteDatabase(name) }
+            }
+        }
+        Unit
+    }
+
 }

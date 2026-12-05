@@ -45,4 +45,40 @@ class HistoryStoreTest {
             }
         } finally { ctx.deleteDatabase(name) }
     }
+
+    @Test fun emptyRecallOnlyFallsBackForExplicitConversationRequests() {
+        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+        val name = "recall-policy-" + UUID.randomUUID() + ".db"
+        try {
+            HistoryStore(ctx, name).use { db ->
+                db.start(ChatHeader("old","Garden notes",true,1),
+                    ChatTurn("t1","Water flowers","fixture","epoch",StreamState(Phase.COMPLETED,"Daily")))
+                db.start(ChatHeader("new","Dinner notes",true,2),
+                    ChatTurn("t2","Cook rice","fixture","epoch",StreamState(Phase.COMPLETED,"Ready")))
+                assertTrue(db.matches("Mere app ka last status kya tha?",db.headers()).isEmpty())
+                for (prompt in listOf("last chat","pichli baat","recent conversation")) {
+                    assertEquals("new",db.matches(prompt,db.headers()).first().chatId)
+                }
+            }
+        } finally { ctx.deleteDatabase(name) }
+    }
+
+    @Test fun searchReturnsNormalizedEmojiSafePreviewWithoutRewritingStoredText() {
+        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+        val name = "unicode-search-" + UUID.randomUUID() + ".db"
+        val original = "x".repeat(70) + "🚀" + "a".repeat(39) + "ＢＵＩＬＤ status"
+        try {
+            HistoryStore(ctx, name).use { db ->
+                // ASCII title supplies the FTS4 hit; the preview must find the
+                // compatibility spelling inside the original message.
+                db.start(ChatHeader("chat","Build",true,1),
+                    ChatTurn("turn",original,"fixture","epoch",StreamState(Phase.COMPLETED,"Done")))
+                val hit = db.search("build").single()
+                assertTrue(hit.excerpt.startsWith("🚀"))
+                assertTrue(hit.excerpt.contains("BUILD status"))
+                assertEquals(original,db.turns("chat").single().prompt)
+            }
+        } finally { ctx.deleteDatabase(name) }
+    }
+
 }
