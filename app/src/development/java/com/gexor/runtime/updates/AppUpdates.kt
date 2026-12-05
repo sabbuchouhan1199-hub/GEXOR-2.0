@@ -10,6 +10,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.*
 import org.json.JSONObject
+import org.json.JSONArray
 import java.io.File
 import java.net.URL
 import java.security.MessageDigest
@@ -19,11 +20,13 @@ private const val repo = "sabbuchouhan1199-hub/GEXOR-2.0"
 private const val apkName = "GEXOR-Update.apk"
 private const val maxBytes = 128L * 1024 * 1024
 
-data class UpdateRelease(val build: Long, val url: String, val digest: String, val size: Long)
+data class UpdateRelease(val build: Long, val url: String, val digest: String, val size: Long, val development: Boolean = false)
 
-internal fun cacheIsFresh(age: Long) = age in 0L until 30 * 60_000L
+internal fun cacheIsFresh(age: Long, development: Boolean = false) =
+    age in 0L until (if (development) 60_000L else 30 * 60_000L)
 
 internal fun parseRelease(json: JSONObject): UpdateRelease {
+    require(!json.optBoolean("draft"))
     val tag = json.getString("tag_name")
     require(tag.matches(Regex("build-[1-9][0-9]*")))
     val assets = json.getJSONArray("assets")
@@ -34,8 +37,17 @@ internal fun parseRelease(json: JSONObject): UpdateRelease {
     require(digest.matches(Regex("sha256:[0-9a-f]{64}")))
     val size = asset.getLong("size")
     require(size in 1..maxBytes)
-    return UpdateRelease(tag.removePrefix("build-").toLong(), url, digest.removePrefix("sha256:"), size)
+    return UpdateRelease(tag.removePrefix("build-").toLong(), url, digest.removePrefix("sha256:"), size, json.optBoolean("prerelease"))
 }
+
+// Only valid immutable build tags and verified asset metadata can be selected.
+internal fun selectDevelopmentRelease(releases: JSONArray): JSONObject =
+    (0 until releases.length()).mapNotNull { index ->
+        val json = releases.optJSONObject(index) ?: return@mapNotNull null
+        runCatching { parseRelease(json) to json }.getOrNull()
+    }.maxWithOrNull(compareBy<Pair<UpdateRelease, JSONObject>> { it.first.build }
+        .thenBy { !it.first.development })?.second
+        ?: throw IllegalArgumentException("No valid update release")
 
 @Suppress("DEPRECATION")
 private fun PackageInfo.buildNumber() = if (Build.VERSION.SDK_INT >= 28) longVersionCode else versionCode.toLong()
@@ -63,10 +75,24 @@ class AppUpdates(private val app: Application) : AndroidViewModel(app) {
     }
 
     private val cache = app.getSharedPreferences("update-checks", 0)
+    var developmentUpdates by mutableStateOf(cache.getBoolean("developmentUpdates", false))
+        private set
     private var lastAttempt = -60_000L
+
+    fun setDevelopmentUpdates(enabled: Boolean) {
+        if (checking || downloading || installFile != null || enabled == developmentUpdates) return
+        developmentUpdates = enabled
+        cache.edit {
+            putBoolean("developmentUpdates", enabled)
+            remove("release")
+            remove("checkedAt")
+        }
+        available = null
+        check()
+    }
     fun checkAutomatically() {
         val age = System.currentTimeMillis() - cache.getLong("checkedAt", 0)
-        if (cacheIsFresh(age)) {
+        if (cacheIsFresh(age, developmentUpdates)) {
             val cached = runCatching { parseRelease(JSONObject(cache.getString("release", "")!!)) }.getOrNull()
             if (cached != null) {
                 if (!checking && !downloading && installFile == null) showRelease(cached)
@@ -78,7 +104,7 @@ class AppUpdates(private val app: Application) : AndroidViewModel(app) {
 
     private fun showRelease(release: UpdateRelease) {
         available = release.takeIf { it.build > installed }
-        status = if (available == null) "Up to date" else "Update available · build " + release.build
+        status = if (available == null) "Up to date" else (if (release.development) "Development update available · build " else "Update available · build ") + release.build
     }
 
     fun check() {
@@ -86,19 +112,23 @@ class AppUpdates(private val app: Application) : AndroidViewModel(app) {
         lastAttempt = android.os.SystemClock.elapsedRealtime()
         checking = true
         status = "Checking for updates…"
+        val includeDevelopment = developmentUpdates
         viewModelScope.launch {
             try {
                 val release = withContext(Dispatchers.IO) {
-                    val http = connection("https://api.github.com/repos/$repo/releases/latest")
+                    val endpoint = if (includeDevelopment) "releases?per_page=100" else "releases/latest"
+                    val http = connection("https://api.github.com/repos/$repo/$endpoint")
                     try {
                         http.setRequestProperty("Accept", "application/vnd.github+json")
                         http.setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
                         val code = http.responseCode
                         if (code !in 200..299) throw java.io.IOException("Release HTTP $code")
                         val json = http.inputStream.bufferedReader().use { it.readText() }
-                        parseRelease(JSONObject(json)).also {
+                        val selected = if (includeDevelopment) selectDevelopmentRelease(JSONArray(json)) else JSONObject(json)
+                        parseRelease(selected).also {
+                            require(includeDevelopment || !it.development)
                             cache.edit {
-                                putString("release", json)
+                                putString("release", selected.toString())
                                 putLong("checkedAt", System.currentTimeMillis())
                             }
                         }
