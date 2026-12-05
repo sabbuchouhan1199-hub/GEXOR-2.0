@@ -9,11 +9,18 @@ data class ChatHeader(val id: String, val title: String, val named: Boolean, val
 data class ChatTurn(
     val id: String, val prompt: String, val model: String, val epoch: String,
     val reply: StreamState = StreamState(Phase.SENDING), val sources: List<String> = emptyList(),
-    val choices: List<String> = emptyList(), val local: Boolean = false
+    val choices: List<String> = emptyList(), val local: Boolean = false,
+    val created: Long = System.currentTimeMillis(), val sourceTurns: List<String> = emptyList(),
+    val recallStatus: String = "NONE", val contextTurns: List<String> = emptyList()
 )
 
 private val words = Regex("[\\p{L}\\p{M}\\p{N}]+")
-internal fun tokens(text: String) = words.findAll(text.lowercase(Locale.ROOT)).map { it.value }.toList()
+internal fun tokens(text: String) = words.findAll(java.text.Normalizer.normalize(text, java.text.Normalizer.Form.NFKC).lowercase(Locale.ROOT)).map { it.value }.toList()
+private val aliases = mapOf("बिल्ड" to "build", "बिल्ड्स" to "build", "बिल्डस" to "build", "संस्करण" to "version", "वर्जन" to "version", "वर्ज़न" to "version", "अपडेट" to "update", "स्थिति" to "status", "स्टेटस" to "status", "एपीके" to "apk", "चैट" to "chat", "प्लान" to "plan", "योजना" to "plan")
+private fun canonical(word: String) = aliases[word] ?: word
+internal fun normalizedTerms(text: String) = tokens(text).map(::canonical)
+internal fun queryTerms(terms: Collection<String>): Set<String> = (terms + aliases.filterValues { it in terms }.keys).toSet()
+internal fun wordCount(text: String) = tokens(text).size
 private val greetings = setOf("hi","hello","hey","bro","bhai","yaar","namaste","हाय","हेलो","भाई","ok","okay","thanks","please","suno","haan","ha")
 
 internal fun topicTitle(prompt: String): String? {
@@ -22,12 +29,15 @@ internal fun topicTitle(prompt: String): String? {
     val topic = compact.substring(first.range.first)
         .replace(Regex("(?i)^(?:(?:can|could) you |please )?(?:help me (?:with |to )?|explain |tell me about |give me (?:a |an )?)"), "")
         .replace(Regex("(?i)\\s+(?:ke baare mein batao|ke bare me batao|samjhao|batao)$"), "").trim()
-    val phrase = topic.ifBlank { compact.substring(first.range.first) }.trimEnd('?', '.', '!')
+    val phrase = topic.ifBlank { compact.substring(first.range.first) }
+        .replace(Regex("""(?iu)^(?:mujhe|humko|please|pls)\s+(?:batao|samjhao|bataye|explain)\s+"""), "")
+        .trim().trimEnd('?', '.', '!')
     if (phrase.length <= 56) return phrase
     return phrase.take(55).substringBeforeLast(' ', phrase.take(55)).trimEnd() + "…"
 }
 
 internal const val REFERENCE_LIMIT = 1800
+internal const val TOTAL_REFERENCE_LIMIT = 5400
 private val recallIntent = Regex(
     """(?iu)\b(?:previous|prior|past|earlier|other|last|old|yesterday'?s?)\s+(?:(?:\w+)\s+){0,3}(?:chats?|conversations?|discussion|plan|session)\b|\b(?:what|which|how) (?:did|had) (?:we|i|you) (?:decide|discuss|say|mention|agree|plan)|\b(?:we|i) (?:discussed|mentioned|decided|talked about) (?:before|earlier|yesterday)|\b(?:yaad hai|pichh?l[iea]|pichl[iea]|pur[ai]+n[iea]|pehle|kal|last|wali|wala)\b.{0,50}\b(?:chat|baat|plan|decide|discuss|bola|kaha|btaya|bataya|continue)\b|\b(?:chat|plan)\b.{0,24}\b(?:mein|me|wala|wali)\b.{0,35}\b(?:decide|kaha|bola|discuss|tha|thi)\b|(?:पिछल|पुरान|कल की|कल का|याद है).{0,50}(?:चैट|बात|प्लान|तय|कहा|बताया)"""
 )
@@ -38,26 +48,30 @@ private val filler = tokens("what did we i you about recap summarize summary tel
 
 data class Passage(val chatId: String, val text: String, val score: Int, val turnId: String = "", val updated: Long = 0)
 data class SearchHit(val chatId: String, val turnId: String, val title: String, val excerpt: String, val updated: Long)
-internal fun recallTerms(prompt: String): Set<String> = tokens(prompt).filter { it !in filler && it !in greetings && it !in setOf("last","latest","my","our","app","status","ka","me","kya","mere","mera","meri","humare","hamare") }.take(24).toSet()
-internal fun searchExpression(terms: Collection<String>): String = terms.take(24).joinToString(" OR ") { "\"$it\"" }
+internal fun recallTerms(prompt: String): Set<String> = normalizedTerms(prompt).filter { it !in filler && it !in greetings && it !in setOf("last","latest","my","our","app","status","ka","me","kya","mere","mera","meri","humare","hamare") }.take(24).toSet()
+internal fun searchExpression(terms: Collection<String>): String = queryTerms(terms).take(48).joinToString(" OR ") { "\"$it\"" }
+internal fun wantsRecent(prompt: String) = Regex("""(?iu)\b(?:last|latest|recent|previous|yesterday|kal|pichh?l[iea]|pichl[iea])\b|पिछल|आखिरी|कल का""").containsMatchIn(prompt)
+internal fun wantsSeveral(prompt: String) = Regex("""(?iu)\b(?:all|both|multiple|compare|across|sab|saari|sari|dono|compare|summary|recap)\b|सभी|सारी|दोनों""").containsMatchIn(prompt)
+internal fun permitsRecall(prompt: String) = !declineHistory.containsMatchIn(prompt)
 internal fun bestPassage(prompt: String, header: ChatHeader, turns: Sequence<ChatTurn>): Passage? {
     val terms = recallTerms(prompt)
-    val titleScore = tokens(header.title).intersect(terms).size * 4
+    val titleTokens = normalizedTerms(header.title).toSet()
+    val titleScore = titleTokens.intersect(terms).size * 4
     var best: Passage? = null
     for (turn in turns) {
         if (turn.local) continue
         val reply = turn.reply.text.takeIf { turn.reply.phase in setOf(Phase.COMPLETED, Phase.CANCELED, Phase.INTERRUPTED) }.orEmpty()
         val excerpts = if (reply.isBlank()) listOf("") else reply.chunked(1200)
         for (excerpt in excerpts) {
-            val promptTerms = tokens(turn.prompt).toSet()
-            val excerptTerms = tokens(excerpt).toSet()
-            val coverage = terms.intersect(promptTerms + excerptTerms + tokens(header.title)).size
+            val promptTerms = normalizedTerms(turn.prompt).toSet()
+            val excerptTerms = normalizedTerms(excerpt).toSet()
+            val coverage = terms.intersect(promptTerms + excerptTerms + titleTokens).size
             val phrase = terms.joinToString(" ")
-            val phraseScore = if (terms.size > 1 && listOf(header.title, turn.prompt, excerpt).any { tokens(it).joinToString(" ").contains(phrase) }) 5 else 0
+            val phraseScore = if (terms.size > 1 && listOf(header.title, turn.prompt, excerpt).any { normalizedTerms(it).joinToString(" ").contains(phrase) }) 5 else 0
             val score = titleScore + terms.intersect(promptTerms).size * 3 + terms.intersect(excerptTerms).size * 2 + coverage * 2 + phraseScore
             if ((score > 0 || terms.isEmpty()) && (best == null || score >= best.score)) {
-                val text = listOf(turn.prompt.take(550), excerpt).filter(String::isNotBlank).joinToString("\n").take(REFERENCE_LIMIT)
-                best = Passage(header.id, text, score, turn.id, header.updated)
+                val text = ("Chat: " + header.title + "\nUser: " + turn.prompt.take(550) + "\nAssistant: " + excerpt).take(REFERENCE_LIMIT)
+                best = Passage(header.id, text, score, turn.id, turn.created)
             }
         }
     }

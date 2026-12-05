@@ -3,6 +3,8 @@ package com.gexor.runtime.data.history
 import android.content.ContentValues
 import android.content.Context
 import android.database.Cursor
+import android.database.DatabaseErrorHandler
+import android.database.sqlite.SQLiteDatabaseCorruptException
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import androidx.core.database.sqlite.transaction
@@ -13,7 +15,7 @@ import kotlinx.coroutines.asCoroutineDispatcher
 
 /** All calls are ordered on one worker, including reads after pending stream checkpoints. */
 internal class HistoryStore(context: Context, name: String = "chat-history.db") :
-    SQLiteOpenHelper(context.applicationContext, name, null, 2) {
+    SQLiteOpenHelper(context.applicationContext, name, null, 2, DatabaseErrorHandler { throw SQLiteDatabaseCorruptException("Chat history integrity failure; original files retained") }) {
     companion object {
         val worker = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
     }
@@ -42,10 +44,21 @@ internal class HistoryStore(context: Context, name: String = "chat-history.db") 
         db.execSQL("ALTER TABLE chat ADD COLUMN archived INTEGER NOT NULL DEFAULT 0")
         db.execSQL("ALTER TABLE chat ADD COLUMN recall_allowed INTEGER NOT NULL DEFAULT 1")
         db.execSQL("ALTER TABLE chat ADD COLUMN draft TEXT NOT NULL DEFAULT ''")
-        db.execSQL("ALTER TABLE chat ADD COLUMN reading INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE chat ADD COLUMN reading TEXT")
         db.execSQL("ALTER TABLE workspace ADD COLUMN draft TEXT NOT NULL DEFAULT ''")
         db.execSQL("ALTER TABLE workspace ADD COLUMN recall_enabled INTEGER NOT NULL DEFAULT 1")
+        db.execSQL("ALTER TABLE turn ADD COLUMN created INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("UPDATE turn SET created=(SELECT updated FROM chat WHERE chat.id=turn.chat_id)")
+        db.execSQL("ALTER TABLE turn ADD COLUMN source_turns TEXT NOT NULL DEFAULT '[]'")
+        db.execSQL("ALTER TABLE turn ADD COLUMN recall_status TEXT NOT NULL DEFAULT 'NONE'")
+        db.execSQL("ALTER TABLE turn ADD COLUMN context_turns TEXT NOT NULL DEFAULT '[]'")
         db.execSQL("CREATE INDEX chat_activity ON chat(updated DESC)")
+        db.execSQL("CREATE INDEX turn_context ON turn(chat_id,epoch,created)")
+        db.execSQL("CREATE VIRTUAL TABLE title_search USING fts4(title, tokenize=unicode61)")
+        db.execSQL("INSERT INTO title_search(docid,title) SELECT rowid,title FROM chat")
+        db.execSQL("CREATE TRIGGER title_search_insert AFTER INSERT ON chat BEGIN INSERT INTO title_search(docid,title) VALUES(new.rowid,new.title); END")
+        db.execSQL("CREATE TRIGGER title_search_delete AFTER DELETE ON chat BEGIN DELETE FROM title_search WHERE docid=old.rowid; END")
+        db.execSQL("CREATE TRIGGER title_search_update AFTER UPDATE OF title ON chat WHEN old.title<>new.title BEGIN DELETE FROM title_search WHERE docid=old.rowid; INSERT INTO title_search(docid,title) VALUES(new.rowid,new.title); END")
         db.execSQL("CREATE VIRTUAL TABLE turn_search USING fts4(prompt, reply, tokenize=unicode61)")
         db.execSQL("INSERT INTO turn_search(docid,prompt,reply) SELECT rowid,prompt,reply FROM turn")
         db.execSQL("CREATE TRIGGER turn_search_insert AFTER INSERT ON turn BEGIN INSERT INTO turn_search(docid,prompt,reply) VALUES(new.rowid,new.prompt,new.reply); END")
@@ -60,8 +73,8 @@ internal class HistoryStore(context: Context, name: String = "chat-history.db") 
         if (id == null) writableDatabase.execSQL("UPDATE workspace SET draft=?", arrayOf(text))
         else writableDatabase.execSQL("UPDATE chat SET draft=? WHERE id=?", arrayOf(text,id))
     }
-    fun reading(id: String?): Int = if (id == null) 0 else readableDatabase.rawQuery("SELECT reading FROM chat WHERE id=?",arrayOf(id)).use { if (it.moveToFirst()) it.getInt(0) else 0 }
-    fun saveReading(id: String, index: Int) { writableDatabase.execSQL("UPDATE chat SET reading=? WHERE id=?",arrayOf<Any>(index,id)) }
+    fun reading(id: String?): String? = if (id == null) null else readableDatabase.rawQuery("SELECT reading FROM chat WHERE id=?",arrayOf(id)).use { if (it.moveToFirst()) it.getString(0) else null }
+    fun saveReading(id: String, turnId: String?) { writableDatabase.execSQL("UPDATE chat SET reading=? WHERE id=?",arrayOf(turnId,id)) }
     fun recallEnabled(): Boolean = readableDatabase.rawQuery("SELECT recall_enabled FROM workspace",null).use { it.moveToFirst(); it.getInt(0) != 0 }
     fun setRecallEnabled(value: Boolean) { writableDatabase.execSQL("UPDATE workspace SET recall_enabled=?",arrayOf<Any>(if(value) 1 else 0)) }
     fun flags(header: ChatHeader) { writableDatabase.execSQL("UPDATE chat SET pinned=?,archived=?,recall_allowed=? WHERE id=?",arrayOf<Any>(if(header.pinned) 1 else 0,if(header.archived) 1 else 0,if(header.recallAllowed) 1 else 0,header.id)) }
@@ -77,15 +90,15 @@ internal class HistoryStore(context: Context, name: String = "chat-history.db") 
     fun rename(id: String, title: String) { writableDatabase.execSQL("UPDATE chat SET title=?,named=1 WHERE id=?", arrayOf(title,id)) }
     fun delete(id: String) { writableDatabase.delete("chat", "id=?", arrayOf(id)) }
 
-    fun start(header: ChatHeader, turn: ChatTurn) {
+    fun start(header: ChatHeader, turn: ChatTurn, clearDraft: Boolean = true, fromWelcome: Boolean = false) {
         val db = writableDatabase
         db.transaction {
             // REPLACE on the parent would cascade-delete existing messages.
             db.execSQL("INSERT OR IGNORE INTO chat(id,title,named,updated,created) VALUES(?,?,?,?,?)", arrayOf<Any>(header.id,header.title,if (header.named) 1 else 0,header.updated,header.created))
             db.execSQL("UPDATE chat SET title=?,named=?,updated=? WHERE id=?", arrayOf<Any>(header.title,if (header.named) 1 else 0,header.updated,header.id))
             select(header.id)
-            saveDraft(header.id, "")
-            saveDraft(null, "")
+            if (clearDraft) saveDraft(header.id, "")
+            if (fromWelcome) saveDraft(null, "")
             val values = values(turn).apply { put("id",turn.id); put("chat_id",header.id) }
             if (db.update("turn", values, "id=?", arrayOf(turn.id)) == 0) db.insertOrThrow("turn", null, values)
         }
@@ -100,6 +113,7 @@ internal class HistoryStore(context: Context, name: String = "chat-history.db") 
         put("input",turn.reply.usage?.input); put("output",turn.reply.usage?.output)
         put("total",turn.reply.usage?.total); put("thinking",turn.reply.usage?.thinking)
         put("sources",JSONArray(turn.sources).toString()); put("choices",JSONArray(turn.choices).toString()); put("local",turn.local)
+        put("created",turn.created); put("source_turns",JSONArray(turn.sourceTurns).toString()); put("recall_status",turn.recallStatus); put("context_turns",JSONArray(turn.contextTurns).toString())
     }
     private fun readTurn(c: Cursor): ChatTurn {
         fun string(key: String): String = c.getString(c.getColumnIndexOrThrow(key))
@@ -113,7 +127,7 @@ internal class HistoryStore(context: Context, name: String = "chat-history.db") 
         val usage = TokenUsage(count("input"), count("output"), count("total"), count("thinking"))
             .takeUnless { it == TokenUsage(null,null,null,null) }
         val reply = StreamState(phase, string("reply"), c.getString(c.getColumnIndexOrThrow("detail")), usage)
-        return ChatTurn(string("id"), string("prompt"), string("model"), string("epoch"), reply, ids("sources"), ids("choices"), count("local") == 1)
+        return ChatTurn(string("id"), string("prompt"), string("model"), string("epoch"), reply, ids("sources"), ids("choices"), count("local") == 1, c.getLong(c.getColumnIndexOrThrow("created")), ids("source_turns"), string("recall_status"), ids("context_turns"))
     }
     private fun cursor(id: String) = readableDatabase.rawQuery("SELECT * FROM turn WHERE chat_id=? ORDER BY rowid", arrayOf(id))
     fun turns(id: String): List<ChatTurn> = cursor(id).use { c -> buildList { while (c.moveToNext()) add(readTurn(c)) } }
@@ -122,8 +136,15 @@ internal class HistoryStore(context: Context, name: String = "chat-history.db") 
         val args = if(before == null) arrayOf(id,limit.toString()) else arrayOf(id,before,limit.toString())
         return readableDatabase.rawQuery(sql,args).use { c -> buildList { while(c.moveToNext()) add(readTurn(c)) }.asReversed() }
     }
+    fun pageAt(id: String, turnId: String, limit: Int = 40): List<ChatTurn> = readableDatabase.rawQuery("SELECT * FROM turn WHERE chat_id=? AND rowid <= (SELECT rowid FROM turn WHERE id=?) ORDER BY rowid DESC LIMIT ?",arrayOf(id,turnId,limit.toString())).use { c -> buildList { while(c.moveToNext()) add(readTurn(c)) }.asReversed() }
+    fun pageAfter(id: String, turnId: String, limit: Int = 40): List<ChatTurn> = readableDatabase.rawQuery("SELECT * FROM turn WHERE chat_id=? AND rowid > (SELECT rowid FROM turn WHERE id=?) ORDER BY rowid LIMIT ?",arrayOf(id,turnId,limit.toString())).use { c -> buildList { while(c.moveToNext()) add(readTurn(c)) } }
+    fun recover() {
+        close()
+        val db = writableDatabase
+        check(db.rawQuery("PRAGMA quick_check", null).use { it.moveToFirst(); it.getString(0) == "ok" })
+    }
     private fun candidates(terms: Set<String>): Cursor {
-        return readableDatabase.rawQuery("SELECT t.* FROM turn t JOIN turn_search s ON t.rowid=s.docid WHERE turn_search MATCH ? ORDER BY t.rowid DESC",arrayOf(searchExpression(terms)))
+        return readableDatabase.rawQuery("SELECT t.* FROM turn t JOIN turn_search ON t.rowid=turn_search.docid WHERE turn_search MATCH ? ORDER BY t.rowid DESC",arrayOf(searchExpression(terms)))
     }
     fun matches(prompt: String, candidates: List<ChatHeader>): List<Passage> {
         val eligible = candidates.filter { it.recallAllowed && !it.archived }.associateBy { it.id }
@@ -133,33 +154,62 @@ internal class HistoryStore(context: Context, name: String = "chat-history.db") 
             val p = bestPassage(prompt,header,sequenceOf(turn)) ?: return
             if (p.score > (ranked[header.id]?.score ?: -1)) ranked[header.id] = p
         }
-        if (terms.isEmpty()) return emptyList()
+        if (terms.isEmpty()) {
+            if (!wantsRecent(prompt)) return emptyList()
+            return eligible.values.sortedByDescending { it.updated }.take(3).mapNotNull { header ->
+                page(header.id, 8).asReversed().firstNotNullOfOrNull { turn -> bestPassage(prompt,header,sequenceOf(turn)) }
+            }
+        }
         candidates(terms).use { c -> while(c.moveToNext()) {
             eligible[c.getString(c.getColumnIndexOrThrow("chat_id"))]?.let { consider(it,readTurn(c)) }
         } }
-        for (header in eligible.values) if (tokens(header.title).any { it in terms } && header.id !in ranked) {
+        for (header in eligible.values) if (normalizedTerms(header.title).any { it in terms } && header.id !in ranked) {
             page(header.id, 8).forEach { consider(header,it) }
         }
         return ranked.values.sortedWith(compareByDescending<Passage> { it.score }.thenByDescending { it.updated })
     }
-    fun search(query: String, provider: String? = null, since: Long = 0): List<SearchHit> {
-        val terms = tokens(query).take(24).toSet()
-        if (terms.isEmpty()) return emptyList()
-        val heads = headers().associateBy { it.id }
-        val out = mutableListOf<SearchHit>()
-        candidates(terms).use { c -> while(c.moveToNext() && out.size < 100) {
-            val h = heads[c.getString(c.getColumnIndexOrThrow("chat_id"))] ?: continue
-            val t = readTurn(c)
-            if(h.updated < since || (provider != null && t.model != provider)) continue
-            val content = t.prompt + "\n" + t.reply.text
-            val offset = terms.map { content.indexOf(it,ignoreCase=true) }.filter { it >= 0 }.minOrNull() ?: 0
-            val start = (offset - 40).coerceAtLeast(0)
-            out.add(SearchHit(h.id,t.id,h.title,content.drop(start).take(200),h.updated))
-        } }
-        for (h in heads.values) if (out.size < 100 && h.updated >= since && tokens(h.title).any { it in terms } && out.none { it.chatId == h.id }) {
-            val t = page(h.id,1).lastOrNull() ?: continue
-            if(provider == null || t.model == provider) out.add(SearchHit(h.id,t.id,h.title,t.prompt.take(200),h.updated))
+    fun context(id: String, epoch: String, current: String, query: String): List<ChatTurn> {
+        val recent = readableDatabase.rawQuery("SELECT * FROM turn WHERE chat_id=? AND epoch=? AND id<>? AND local=0 ORDER BY rowid DESC LIMIT 12",arrayOf(id,epoch,current)).use { c ->
+            buildList { while(c.moveToNext()) add(readTurn(c)) }
         }
-        return out
+        val terms = recallTerms(query)
+        if (terms.isEmpty()) return recent.asReversed()
+        val h = headers().firstOrNull { it.id == id } ?: return recent.asReversed()
+        val extra = mutableListOf<Pair<ChatTurn,Int>>()
+        readableDatabase.rawQuery("SELECT t.* FROM turn t JOIN turn_search ON t.rowid=turn_search.docid WHERE turn_search MATCH ? AND t.chat_id=? AND t.epoch=? AND t.id<>? AND t.local=0 ORDER BY t.rowid DESC",arrayOf(searchExpression(terms),id,epoch,current)).use { c ->
+            val seen = recent.map { it.id }.toSet()
+            while(c.moveToNext()) {
+                val t = readTurn(c)
+                if (t.id in seen) continue
+                val score = bestPassage(query,h.copy(title=""),sequenceOf(t))?.score ?: continue
+                extra.add(t to score)
+                extra.sortByDescending { it.second }
+                if(extra.size > 3) extra.removeAt(extra.lastIndex)
+            }
+        }
+        return (extra.map { it.first } + recent).distinctBy { it.id }.sortedBy { it.created }
+    }
+    fun search(query: String, provider: String? = null, since: Long = 0, offset: Int = 0): List<SearchHit> {
+        val terms = normalizedTerms(query).take(24).toSet()
+        if (terms.isEmpty()) return emptyList()
+        val match = searchExpression(terms)
+        val filter = if (provider == null) "" else " AND t.model=?"
+        val titleFilter = if (provider == null) "" else " AND x.model=?"
+        val sql = """SELECT t.*,c.title AS chat_title FROM turn t JOIN chat c ON c.id=t.chat_id
+            WHERE t.rowid IN (
+                SELECT docid FROM turn_search WHERE turn_search MATCH ?
+                UNION
+                SELECT (SELECT x.rowid FROM turn x WHERE x.chat_id=h.id$titleFilter ORDER BY x.rowid DESC LIMIT 1)
+                    FROM chat h JOIN title_search ON h.rowid=title_search.docid WHERE title_search MATCH ?
+            ) AND t.created>=?$filter ORDER BY t.rowid DESC LIMIT 60 OFFSET ?"""
+        val args = buildList { add(match); if(provider!=null)add(provider); add(match); add(since.toString()); if(provider!=null)add(provider); add(offset.toString()) }.toTypedArray()
+        return readableDatabase.rawQuery(sql,args).use { c -> buildList {
+            while(c.moveToNext()) {
+                val t = readTurn(c)
+                val content = t.prompt + "\n" + t.reply.text
+                val hit = queryTerms(terms).map { content.indexOf(it,ignoreCase=true) }.filter { it>=0 }.minOrNull() ?: 0
+                add(SearchHit(c.getString(c.getColumnIndexOrThrow("chat_id")),t.id,c.getString(c.getColumnIndexOrThrow("chat_title")),content.drop((hit-40).coerceAtLeast(0)).take(200),t.created))
+            }
+        } }
     }
 }
