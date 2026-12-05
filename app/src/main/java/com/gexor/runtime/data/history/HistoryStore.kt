@@ -174,7 +174,7 @@ internal class HistoryStore(context: Context, name: String = "chat-history.db") 
         }
         val terms = recallTerms(query)
         if (terms.isEmpty()) return recent.asReversed()
-        val h = headers().firstOrNull { it.id == id } ?: return recent.asReversed()
+        val h = ChatHeader(id,"",true,0)
         val extra = mutableListOf<Pair<ChatTurn,Int>>()
         readableDatabase.rawQuery("SELECT t.* FROM turn t JOIN turn_search ON t.rowid=turn_search.docid WHERE turn_search MATCH ? AND t.chat_id=? AND t.epoch=? AND t.id<>? AND t.local=0 ORDER BY t.rowid DESC",arrayOf(searchExpression(terms),id,epoch,current)).use { c ->
             val seen = recent.map { it.id }.toSet()
@@ -187,7 +187,9 @@ internal class HistoryStore(context: Context, name: String = "chat-history.db") 
                 if(extra.size > 3) extra.removeAt(extra.lastIndex)
             }
         }
-        return (extra.map { it.first } + recent).distinctBy { it.id }.sortedBy { it.created }
+        val ids = (extra.map { it.first.id } + recent.map { it.id }).distinct()
+        if (ids.isEmpty()) return emptyList()
+        return readableDatabase.rawQuery("SELECT * FROM turn WHERE id IN (" + ids.joinToString(",") { "?" } + ") ORDER BY rowid",ids.toTypedArray()).use { c -> buildList { while(c.moveToNext()) add(readTurn(c)) } }
     }
     fun search(query: String, provider: String? = null, since: Long = 0, offset: Int = 0): List<SearchHit> {
         val terms = normalizedTerms(query).take(24).toSet()

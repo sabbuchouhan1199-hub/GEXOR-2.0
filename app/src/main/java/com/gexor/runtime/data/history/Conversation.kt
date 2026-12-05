@@ -69,7 +69,7 @@ internal fun bestPassage(prompt: String, header: ChatHeader, turns: Sequence<Cha
             val phrase = terms.joinToString(" ")
             val phraseScore = if (terms.size > 1 && listOf(header.title, turn.prompt, excerpt).any { normalizedTerms(it).joinToString(" ").contains(phrase) }) 5 else 0
             val score = titleScore + terms.intersect(promptTerms).size * 3 + terms.intersect(excerptTerms).size * 2 + coverage * 2 + phraseScore
-            if ((score > 0 || terms.isEmpty()) && (best == null || score >= best.score)) {
+            if ((score > 0 || terms.isEmpty()) && (terms.size < 3 || coverage >= 2) && (best == null || score >= best.score)) {
                 val text = ("Chat: " + header.title + "\nUser: " + turn.prompt.take(550) + "\nAssistant: " + excerpt).take(REFERENCE_LIMIT)
                 best = Passage(header.id, text, score, turn.id, turn.created)
             }
