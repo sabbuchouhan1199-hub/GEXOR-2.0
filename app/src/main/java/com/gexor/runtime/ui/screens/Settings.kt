@@ -8,7 +8,7 @@ import androidx.compose.foundation.text.BasicSecureTextField
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.TextObfuscationMode
 import androidx.compose.foundation.text.input.InputTransformation
-import androidx.compose.foundation.text.input.maxLength
+import androidx.compose.foundation.text.input.maxLengthTrim
 import androidx.compose.foundation.border
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.contentDescription
@@ -44,7 +44,7 @@ fun Integration(settings: CredentialSettings, chat: ChatState, select: (Boolean)
             .border(1.dp, MaterialTheme.colorScheme.outline, MaterialTheme.shapes.small)
             .padding(12.dp),
         textObfuscationMode = TextObfuscationMode.Hidden,
-        inputTransformation = InputTransformation.maxLength(4096),
+        inputTransformation = InputTransformation.maxLengthTrim(4096),
         textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
         enabled = !settings.busy)

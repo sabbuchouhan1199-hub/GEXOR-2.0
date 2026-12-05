@@ -4,21 +4,28 @@ import androidx.core.net.toUri
 import androidx.compose.foundation.layout.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.border
+import androidx.compose.foundation.text.BasicSecureTextField
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.TextObfuscationMode
+import androidx.compose.foundation.text.input.maxLengthTrim
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import com.gexor.runtime.ReportSync
 import kotlinx.coroutines.*
 
 @Composable
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 fun TestReport() {
     val context = LocalContext.current.applicationContext
     val prefs = remember { ReportSync.prefs(context) }
     val scope = rememberCoroutineScope()
-    var token by remember { mutableStateOf("") }
+    val token = remember { TextFieldState() }
     var busy by remember { mutableStateOf(false) }
     var confirmClear by remember { mutableStateOf(false) }
     var enabled by remember { mutableStateOf(prefs.getBoolean("enabled", false)) }
@@ -93,12 +100,20 @@ fun TestReport() {
                 .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
         } catch (_: android.content.ActivityNotFoundException) { status = "Open GitHub fine-grained token settings in a browser." }
     }) { Text("Create token on GitHub") }
-    OutlinedTextField(token, { token = it.take(4096) }, modifier = Modifier.fillMaxWidth(), label = { Text("GitHub token") }, singleLine = true,
-        visualTransformation = PasswordVisualTransformation(),
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
-    Button(enabled = !busy && token.isNotBlank(), onClick = {
-        val value = token.trim()
-        token = ""
+    Text("GitHub token", style = MaterialTheme.typography.labelLarge)
+    BasicSecureTextField(state = token,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
+            .semantics { contentDescription = "GitHub token" }
+            .border(1.dp, MaterialTheme.colorScheme.outline, MaterialTheme.shapes.small)
+            .padding(12.dp),
+        textObfuscationMode = TextObfuscationMode.Hidden,
+        inputTransformation = InputTransformation.maxLengthTrim(4096),
+        textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+        enabled = !busy)
+    Button(enabled = !busy && token.text.isNotBlank(), onClick = {
+        val value = token.text.toString().trim()
+        token.edit { replace(0, length, "") }
         busy = true
         scope.launch {
             try {

@@ -5,6 +5,7 @@ import android.content.Context
 import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import androidx.core.database.sqlite.transaction
 import com.gexor.runtime.provider.*
 import org.json.JSONArray
 import java.util.concurrent.Executors
@@ -41,16 +42,14 @@ internal class HistoryStore(context: Context, name: String = "chat-history.db") 
 
     fun start(header: ChatHeader, turn: ChatTurn) {
         val db = writableDatabase
-        db.beginTransaction()
-        try {
+        db.transaction {
             // REPLACE on the parent would cascade-delete existing messages.
             db.execSQL("INSERT OR IGNORE INTO chat VALUES(?,?,?,?)", arrayOf<Any>(header.id,header.title,if (header.named) 1 else 0,header.updated))
             db.execSQL("UPDATE chat SET title=?,named=?,updated=? WHERE id=?", arrayOf<Any>(header.title,if (header.named) 1 else 0,header.updated,header.id))
             select(header.id)
             val values = values(turn).apply { put("id",turn.id); put("chat_id",header.id) }
             if (db.update("turn", values, "id=?", arrayOf(turn.id)) == 0) db.insertOrThrow("turn", null, values)
-            db.setTransactionSuccessful()
-        } finally { db.endTransaction() }
+        }
     }
 
     fun save(turn: ChatTurn) {
