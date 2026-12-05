@@ -80,6 +80,13 @@ def test_live_update():
     shell("am", "force-stop", PACKAGE)
     shell("am", "start", "-W", "-n", PACKAGE + "/.MainActivity")
 
+def hide_keyboard_if_shown():
+    # Back navigates away from Settings when an IME is not actually open.
+    state = shell("dumpsys", "input_method")
+    if re.search(r"\b(?:mInputShown|mIsInputViewShown)=true\b", state):
+        shell("input", "keyevent", "4")
+
+
 def seed_upgrade_settings():
     shell("svc", "wifi", "disable")
     shell("svc", "data", "disable")
@@ -87,16 +94,22 @@ def seed_upgrade_settings():
     open_settings_page("Appearance", "Appearance")
     tap("Dark", 20)
     open_settings_page("Test report", "Diagnostics")
-    tap("GitHub token", 25)
+    # Build 148 labels the secure editor by content description, separately
+    # from its visible caption. Tapping the caption does not focus the editor.
+    try:
+        tap("GitHub token", 8, "content-desc")
+    except AssertionError:
+        shell("input", "swipe", "160", "500", "160", "220", "350")
+        tap("GitHub token", 20, "content-desc")
     shell("input", "text", "gexor-instrumentation-only")
-    shell("input", "keyevent", "4")
+    hide_keyboard_if_shown()
     tap("Enable automatic sync", 25)
     tap("Disconnect", 25, click=False)
     tap("Open navigation menu", 20, "content-desc")
     tap("AI integration", 20)
     tap("Gemini API key", 25, "content-desc")
     shell("input", "text", "gexor-gemini-instrumentation-only")
-    shell("input", "keyevent", "4")
+    hide_keyboard_if_shown()
     tap("Save key", 25)
     tap("Saved on device · Unverified", 25, click=False)
 
