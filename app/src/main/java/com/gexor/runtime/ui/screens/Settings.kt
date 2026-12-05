@@ -33,7 +33,7 @@ fun Integration(settings: CredentialSettings, chat: ChatState, select: (Boolean)
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Google Gemini", style = MaterialTheme.typography.titleLarge)
             Text(if (chat.verified && settings.status == KeyStatus.SAVED) "Connected · Reply received" else settings.status.label, style = MaterialTheme.typography.bodyLarge)
-            Text("Gemini 3.1 Flash-Lite uses your key. Sending shares your message and recent Gemini chat context, including replies you stop, with Google. Asking about a saved chat can also share a relevant excerpt from your last 10 chats.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+            Text("Gemini 3.1 Flash-Lite uses your key. Sending shares your message and recent Gemini chat context, including replies you stop, with Google. Asking about saved history can share relevant excerpts from eligible local conversations. You can disable automatic recall or exclude chats. Temporary chats are not saved, but live requests still go to Google.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
         }
     }
     Spacer(Modifier.height(16.dp))

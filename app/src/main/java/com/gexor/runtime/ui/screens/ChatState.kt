@@ -281,6 +281,7 @@ class ChatState(private var provider: AIProvider = OfflineProvider(), dispatcher
     fun recordReading(id: String?, turnId: String?) {
         if (id == null || id != activeId || temporary || loading || storageError) return
         val anchor = turnId?.takeUnless { it == latest?.id }
+        jumpTarget=anchor
         database({ saveReading(id,anchor) })
     }
     fun rename(id: String, rawTitle: String) {

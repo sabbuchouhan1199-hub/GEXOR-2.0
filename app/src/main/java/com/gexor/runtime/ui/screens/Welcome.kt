@@ -4,6 +4,9 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -14,6 +17,15 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import com.gexor.runtime.data.history.wordCount
 import androidx.compose.ui.semantics.*
 import com.gexor.runtime.provider.Phase
 import com.gexor.runtime.data.history.ChatTurn
@@ -22,23 +34,59 @@ import com.gexor.runtime.ui.theme.GexorSpacing
 import kotlinx.coroutines.launch
 
 @Composable
-fun Welcome(chat: ChatState, modifier: Modifier = Modifier, liveReady: Boolean = true, openIntegration: () -> Unit = {}) {
+fun Welcome(chat: ChatState, modifier: Modifier = Modifier, liveReady: Boolean = true, autoFocus: Boolean = false, onAutoFocused: () -> Unit = {}, openIntegration: () -> Unit = {}) {
     val stream by chat.stream.collectAsState()
     val busy = stream.phase == Phase.SENDING || stream.phase == Phase.STREAMING
     val list = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val focus = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    val requester = remember { FocusRequester() }
+    val visible = chat.visibleTurns
+    LaunchedEffect(autoFocus,chat.focusVersion) {
+        if (autoFocus && chat.historySlice == null) {
+            delay(120)
+            requester.requestFocus()
+            keyboard?.show()
+            onAutoFocused()
+        }
+    }
     val atLatest by remember { derivedStateOf { list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0 } }
     val lastUser = chat.latest?.id
     var detailsId by remember { mutableStateOf<String?>(null) }
     // Reverse layout anchors the bottom while streaming; stable keys retain a reader's position.
-    LaunchedEffect(lastUser) { if (lastUser != null) list.scrollToItem(0) }
+    LaunchedEffect(chat.navigationVersion,lastUser) {
+        val target = chat.jumpTarget
+        if (visible.isNotEmpty()) list.scrollToItem(visible.asReversed().indexOfFirst { it.id == target }.coerceAtLeast(0))
+    }
+    LaunchedEffect(chat.currentChatId,chat.navigationVersion) {
+        val id=chat.currentChatId
+        snapshotFlow { list.layoutInfo.visibleItemsInfo.firstOrNull()?.key as? String }.collectLatest { key ->
+            delay(300)
+            if (key != null && key != "older") chat.recordReading(id,key)
+        }
+    }
     fun copy(text: String) {
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         clipboard.setPrimaryClip(ClipData.newPlainText("GEXOR response", text))
     }
     Column(modifier) {
-        Box(Modifier.weight(1f).fillMaxWidth()) {
+        if (chat.temporary) Text("Temporary chat · Not saved or recalled",Modifier.padding(horizontal=GexorSpacing.md),style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+        if (chat.historySlice != null) Row(Modifier.fillMaxWidth().padding(horizontal=GexorSpacing.md),horizontalArrangement=Arrangement.SpaceBetween) {
+            TextButton(onClick=chat::jumpLatest) { Text("Back to latest") }
+            TextButton(onClick=chat::loadNewer,enabled=!chat.loadingOlder) { Text("Newer messages") }
+        }
+        Box(Modifier.weight(1f).fillMaxWidth().pointerInput(focus,keyboard) {
+            awaitEachGesture {
+                val down=awaitFirstDown(requireUnconsumed=false,pass=PointerEventPass.Final)
+                val up=waitForUpOrCancellation(pass=PointerEventPass.Final)
+                if(!down.isConsumed && up != null && !up.isConsumed) {
+                    focus.clearFocus()
+                    keyboard?.hide()
+                }
+            }
+        }) {
             if (chat.latest == null) {
                 Column(Modifier.align(Alignment.Center).padding(GexorSpacing.lg),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -49,15 +97,14 @@ fun Welcome(chat: ChatState, modifier: Modifier = Modifier, liveReady: Boolean =
                 LazyColumn(state = list, reverseLayout = true, modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(horizontal = GexorSpacing.lg, vertical = GexorSpacing.md),
                     verticalArrangement = Arrangement.spacedBy(GexorSpacing.md)) {
-                    val latest = chat.latest
-                    if (latest != null) item(key = latest.id) {
-                        TurnView(latest, chat, busy, liveReady, ::copy) { detailsId = latest.id }
+                    items(visible.asReversed(),key={it.id}) { turn ->
+                        TurnView(turn,chat,busy && chat.latest?.id==turn.id,liveReady,::copy) { detailsId=turn.id }
                     }
-                    items(chat.past.asReversed(), key = { it.id }) { turn ->
-                        TurnView(turn, chat, false, liveReady, ::copy) { detailsId = turn.id }
+                    if(chat.hasOlder) item(key="older") {
+                        TextButton(onClick=chat::loadOlder,enabled=!chat.loadingOlder) { Text(if(chat.loadingOlder) "Loading…" else "Load older messages") }
                     }
                 }
-                if (!atLatest) FilledTonalIconButton(onClick = { scope.launch { list.scrollToItem(0) } },
+                if (!atLatest && chat.historySlice == null) FilledTonalIconButton(onClick = { scope.launch { list.scrollToItem(0) } },
                     modifier = Modifier.align(Alignment.BottomCenter).padding(GexorSpacing.sm)
                         .semantics { contentDescription = "Jump to latest message" }) { GexorIcon(GexorGlyph.DOWN) }
             }
@@ -65,25 +112,32 @@ fun Welcome(chat: ChatState, modifier: Modifier = Modifier, liveReady: Boolean =
         if (chat.live && !liveReady) TextButton(onClick = openIntegration, modifier = Modifier.align(Alignment.CenterHorizontally)) {
             Text("Check Gemini key in AI integration")
         }
-        OutlinedTextField(value = chat.draft, onValueChange = chat::edit,
+        if (chat.historySlice == null) OutlinedTextField(value = chat.draft, onValueChange = chat::edit,
             modifier = Modifier.fillMaxWidth().padding(horizontal = GexorSpacing.md)
-                .semantics { contentDescription = "Message" },
+                .focusRequester(requester).semantics { contentDescription = "Message" },
             placeholder = { Text("Ask anything…") }, minLines = 1, maxLines = 6,
             shape = MaterialTheme.shapes.extraLarge,
             trailingIcon = {
+                Row(verticalAlignment=Alignment.CenterVertically) {
+                if(chat.draft.isNotBlank()) {
+                    val count=remember(chat.draft) { wordCount(chat.draft) }
+                    val remaining=4000-chat.draft.length
+                    Text(if(remaining<=200) "$remaining left" else "${count}w",Modifier.padding(horizontal=GexorSpacing.xs).semantics { contentDescription="$count words; $remaining characters remaining" },style=MaterialTheme.typography.labelSmall,color=if(remaining<=200)MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,maxLines=1)
+                }
                 FilledIconButton(onClick = { if (busy) chat.stop() else chat.send() },
                     enabled = busy || (chat.canSend && (!chat.live || liveReady)), shape = CircleShape,
                     modifier = Modifier.padding(end = GexorSpacing.xs).size(GexorSpacing.touchTarget)
                         .semantics { contentDescription = if (busy) "Stop" else "Send" }) {
                     GexorIcon(if (busy) GexorGlyph.STOP else GexorGlyph.SEND)
                 }
+                }
             })
         Spacer(Modifier.height(GexorSpacing.sm))
     }
-    val details = detailsId?.let { id -> chat.latest?.takeIf { it.id == id } ?: chat.past.find { it.id == id } }
-    if (details != null) ReplyDetails(details, chat.headers, { detailsId = null }) { id ->
+    val details = detailsId?.let { id -> visible.find { it.id == id } }
+    if (details != null) ReplyDetails(details, chat.headers, chat.currentChatId, { detailsId = null }) { id,target ->
         detailsId = null
-        chat.openChat(id)
+        chat.openChat(id,target)
     }
 }
 
@@ -99,7 +153,7 @@ private fun TurnView(turn: ChatTurn, chat: ChatState, busy: Boolean, liveReady: 
         }
         if (turn.reply.text.isNotEmpty()) SelectionContainer { MarkdownText(turn.reply.text) }
         val status = when (turn.reply.phase) {
-            Phase.SENDING -> if (chat.live) "Waiting for Gemini…" else "Preparing…"
+            Phase.SENDING -> chat.processing
             Phase.STREAMING -> "Generating…"
             Phase.CANCELED -> "Stopped"
             Phase.INTERRUPTED -> "Interrupted"

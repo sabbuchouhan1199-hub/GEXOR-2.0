@@ -12,6 +12,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.text.style.TextAlign
@@ -31,6 +32,7 @@ private enum class Screen(val title: String) {
 fun GexorShell(chat: ChatState, credentials: CredentialSettings, appearance: Appearance, updates: ChannelTools, select: (Appearance) -> Unit) {
     var screen by rememberSaveable { mutableStateOf(Screen.CHAT) }
     var fromSettings by rememberSaveable { mutableStateOf(false) }
+    var autofocusPending by rememberSaveable { mutableStateOf(true) }
     val context = LocalContext.current
     @Suppress("DEPRECATION")
     val version = remember(context) { context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty() }
@@ -46,8 +48,13 @@ fun GexorShell(chat: ChatState, credentials: CredentialSettings, appearance: App
     LaunchedEffect(drawer.currentValue) { Diagnostics.event("drawer_" + drawer.currentValue.name) }
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    LaunchedEffect(drawer.currentValue) {
+        if (drawer.isOpen) { focus.clearFocus(); keyboard?.hide() }
+    }
     fun closeDrawer() { scope.launch { drawer.close() } }
     fun visit(destination: Screen, settingsParent: Boolean = false) {
+        if (destination != Screen.CHAT) { autofocusPending=false;focus.clearFocus();keyboard?.hide() }
         fromSettings = settingsParent
         screen = destination
         closeDrawer()
@@ -55,6 +62,7 @@ fun GexorShell(chat: ChatState, credentials: CredentialSettings, appearance: App
     fun newChat() {
         Diagnostics.event("new_chat")
         chat.newChat()
+        autofocusPending=true
         visit(Screen.CHAT)
     }
     fun switchProvider(selected: Boolean) {
@@ -64,11 +72,11 @@ fun GexorShell(chat: ChatState, credentials: CredentialSettings, appearance: App
             putString("epoch", epoch)
         }
     }
-    BoxWithConstraints(Modifier.fillMaxSize()) {
+    BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
     val drawerWidth = maxWidth * 0.75f
     ModalNavigationDrawer(drawerState = drawer, scrimColor = MaterialTheme.colorScheme.scrim.copy(alpha = 0.32f), drawerContent = {
         ModalDrawerSheet(modifier = Modifier.width(drawerWidth).fillMaxHeight().semantics { contentDescription = "Navigation drawer" },
-            drawerShape = RectangleShape, drawerContainerColor = MaterialTheme.colorScheme.surface) {
+            windowInsets = WindowInsets(0), drawerShape = RectangleShape, drawerContainerColor = MaterialTheme.colorScheme.surface) {
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(GexorSpacing.sm),
                 verticalArrangement = Arrangement.spacedBy(GexorSpacing.sm)) {
                 GexorWordmark(Modifier.align(androidx.compose.ui.Alignment.CenterHorizontally).padding(vertical = GexorSpacing.lg))
@@ -78,6 +86,7 @@ fun GexorShell(chat: ChatState, credentials: CredentialSettings, appearance: App
                     Spacer(Modifier.width(GexorSpacing.xs))
                     Text("New chat", textAlign = TextAlign.Center)
                 }
+                DrawerEntry("Temporary chat", GexorGlyph.NEW_CHAT, chat.temporary) { chat.newTemporaryChat();autofocusPending=true;visit(Screen.CHAT) }
                 Text("WORKSPACE", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 DrawerEntry("Chat", GexorGlyph.CHAT, screen == Screen.CHAT) { visit(Screen.CHAT) }
                 DrawerEntry("Chat history", GexorGlyph.CHAT, screen == Screen.HISTORY) { visit(Screen.HISTORY) }
@@ -96,7 +105,7 @@ fun GexorShell(chat: ChatState, credentials: CredentialSettings, appearance: App
             if (drawer.isOpen) closeDrawer() else if (fromSettings) visit(Screen.SETTINGS) else visit(Screen.CHAT)
         }
         Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
-            Column(Modifier.safeDrawingPadding().imePadding()) {
+            Column(Modifier.fillMaxSize()) {
                 CenterAlignedTopAppBar(title = { if (screen == Screen.CHAT) ProviderMenu(chat.live) { selected ->
                         if (selected && credentials.status != KeyStatus.SAVED) visit(Screen.INTEGRATION)
                         else switchProvider(selected)
@@ -104,7 +113,9 @@ fun GexorShell(chat: ChatState, credentials: CredentialSettings, appearance: App
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
                     navigationIcon = {
                         IconButton(onClick = {
+                            autofocusPending=false
                             focus.clearFocus()
+                            keyboard?.hide()
                             scope.launch { drawer.open() }
                         }, modifier = Modifier.semantics { contentDescription = "Open navigation menu" }) {
                             GexorIcon(GexorGlyph.MENU)
@@ -116,10 +127,13 @@ fun GexorShell(chat: ChatState, credentials: CredentialSettings, appearance: App
                             modifier = Modifier.semantics { contentDescription = if (fromSettings) "Back to settings" else "Back to chat" }) { GexorIcon(GexorGlyph.BACK) }
                     })
                 if (screen != Screen.UPDATES) ChannelUpdateBanner(updates)
-                if (chat.storageError) Text("Chat history could not be saved or opened. Check device storage and reopen GEXOR.", Modifier.padding(GexorSpacing.md), color = MaterialTheme.colorScheme.error)
+                if (chat.storageError) Column(Modifier.padding(GexorSpacing.md)) {
+                    Text("Chat history could not be saved or opened. Original database retained. Check available storage.",color=MaterialTheme.colorScheme.error)
+                    TextButton(onClick=chat::recoverStorage,enabled=!chat.loading) { Text("Retry storage") }
+                }
                 if (chat.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
-                else if (screen == Screen.HISTORY) HistoryScreen(chat, { visit(Screen.CHAT) }) { id -> chat.openChat(id); visit(Screen.CHAT) }
-                else if (screen == Screen.CHAT) Welcome(chat, Modifier.fillMaxSize(), credentials.status == KeyStatus.SAVED && !credentials.busy) { visit(Screen.INTEGRATION) }
+                else if (screen == Screen.HISTORY) HistoryScreen(chat, { visit(Screen.CHAT) }) { id,target -> autofocusPending=false;chat.openChat(id,target);visit(Screen.CHAT) }
+                else if (screen == Screen.CHAT) Welcome(chat, Modifier.fillMaxSize(), credentials.status == KeyStatus.SAVED && !credentials.busy, autofocusPending && drawer.isClosed, { autofocusPending=false }) { visit(Screen.INTEGRATION) }
                 else Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(GexorSpacing.lg)) {
                     if (screen == Screen.INTEGRATION) Integration(credentials, chat, ::switchProvider)
                     else if (screen == Screen.UPDATES) ChannelUpdateSettings(updates)
