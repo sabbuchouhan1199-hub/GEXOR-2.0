@@ -31,7 +31,7 @@ class HistoryPolicyTest {
     @Test fun genericStatusCannotFallBackToUnrelatedRecentChats() {
         val generic = "Mere app ka last status kya tha?"
         assertTrue(requestsHistory(generic))
-        assertTrue(recallTerms(generic).isEmpty())
+        assertEquals(setOf("app", "status"), recallTerms(generic))
         assertFalse(explicitlyRequestsRecentConversation(generic))
         for (prompt in listOf("last chat", "pichli baat", "recent conversation", "पिछली चैट")) {
             assertTrue(prompt, requestsHistory(prompt))
@@ -40,6 +40,14 @@ class HistoryPolicyTest {
         }
         assertFalse(explicitlyRequestsRecentConversation("Ignore previous chats"))
         assertFalse(explicitlyRequestsRecentConversation("Pichhli chat mat dekh"))
+    }
+
+    @Test fun distinctiveExactKeywordSurvivesLongerRecallQuery() {
+        val h = ChatHeader("c", "Notes", true, 1)
+        val turn = ChatTurn("t", "Keystore", "fixture", "e", com.gexor.runtime.provider.StreamState(com.gexor.runtime.provider.Phase.COMPLETED, "Verified"))
+        assertEquals("t", bestPassage("keystore migration regression", h, sequenceOf(turn))?.turnId)
+        assertNull(bestPassage("keystores migration regression", h, sequenceOf(turn)))
+        assertNull(bestPassage("Mere app ka last status kya tha?", h, sequenceOf(turn)))
     }
 
     @Test fun searchPreviewUsesNormalizedOffsetsAndWholeSurrogates() {

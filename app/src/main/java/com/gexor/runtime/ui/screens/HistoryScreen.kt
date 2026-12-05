@@ -83,7 +83,7 @@ fun HistoryScreen(chat: ChatState, welcome: () -> Unit, open: (String, String?) 
                             Text("Automatic history recall",style=MaterialTheme.typography.titleSmall)
                             Text("Only relevant eligible saved chats are sent when requested.",style=MaterialTheme.typography.bodySmall)
                         }
-                        Switch(checked=chat.recallEnabled,onCheckedChange=chat::setGlobalRecall)
+                        Switch(checked=chat.recallEnabled,onCheckedChange=chat::setGlobalRecall,modifier=Modifier.semantics { contentDescription="Automatic history recall switch" })
                     }
                     Text("Saved chats: " + chat.headers.size + " · Database: " + formatStorage(chat.historyBytes),style=MaterialTheme.typography.bodySmall)
                     Text("Archived and excluded chats remain manually searchable. Temporary chats are not stored or recalled. History is app-private; provider requests still leave the device.",style=MaterialTheme.typography.bodySmall)
@@ -121,7 +121,7 @@ fun HistoryScreen(chat: ChatState, welcome: () -> Unit, open: (String, String?) 
                             }
                         }
                         Box {
-                            IconButton(onClick={menu=true},modifier=Modifier.semantics { contentDescription="Chat options" }) { GexorIcon(GexorGlyph.MORE) }
+                            IconButton(onClick={menu=true},modifier=Modifier.semantics { contentDescription="Chat options · " + header.title }) { GexorIcon(GexorGlyph.MORE) }
                             DropdownMenu(menu,{menu=false}) {
                                 DropdownMenuItem(text={Text(if(header.pinned) "Unpin" else "Pin")},onClick={menu=false;chat.setFlags(header.id,pinned=!header.pinned)})
                                 DropdownMenuItem(text={Text(if(header.archived) "Unarchive" else "Archive")},onClick={menu=false;chat.setFlags(header.id,archived=!header.archived)})

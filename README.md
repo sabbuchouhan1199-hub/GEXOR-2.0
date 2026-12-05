@@ -4,7 +4,11 @@ Native Android chat app with live Gemini and an offline demo.
 See [current documentation](docs/README.md) and [release policy](docs/v1-docs/08-VERSIONING-AND-RELEASE-GATES.md).
 The original platform architecture is retained in [gexor-docs](https://github.com/sabbuchouhan1199-hub/gexor-docs); private reports are separate.
 
-Build with Java 17 and Android SDK 36:
+Build with Gradle 9.9.3, AGP 9.5.1, Kotlin/Compose compiler 2.4.20, JDK 17, Android SDK 37.2 (`platforms;android-37.2`) and build-tools 37.0.0. Target API 37; minimum API 26. CI and APK signing use the same SDK tools:
+
+```sh
+sdkmanager "platforms;android-37.2" "build-tools;37.0.0"
+```
 
 ```sh
 bash .github/scripts/bootstrap-wrapper.sh

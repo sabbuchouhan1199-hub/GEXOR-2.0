@@ -22,7 +22,7 @@ class HistoryV105Test {
                 db.execSQL("CREATE TABLE workspace(singleton INTEGER PRIMARY KEY CHECK(singleton=1), active TEXT REFERENCES chat(id) ON DELETE SET NULL)")
                 db.execSQL("INSERT INTO chat VALUES('old','Legacy title',1,100)")
                 db.execSQL("INSERT INTO workspace VALUES(1,'old')")
-                db.execSQL("INSERT INTO turn VALUES('t','old','Migration marker','fixture','epoch','STREAMING','visible prefix',NULL,12,3,15,NULL,'[]','[]',0)")
+                db.execSQL("INSERT INTO turn VALUES('t','old','Migration marker','fixture','epoch','STREAMING','visible prefix oﬃce',NULL,12,3,15,NULL,'[]','[]',0)")
                 db.version=1
             }
             HistoryStore(ctx,name).use { db ->
@@ -30,7 +30,8 @@ class HistoryV105Test {
                 db.recoverInterrupted()
                 val turn=db.turns("old").single()
                 assertEquals(Phase.INTERRUPTED,turn.reply.phase)
-                assertEquals("visible prefix",turn.reply.text)
+                assertEquals("visible prefix oﬃce",turn.reply.text)
+                assertEquals("t",db.search("office").single().turnId)
                 assertEquals(15,turn.reply.usage?.total)
                 assertEquals("t",db.search("visible prefix").single().turnId)
                 assertEquals(100L,db.headers().single().created)

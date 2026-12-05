@@ -133,7 +133,7 @@ fun GexorShell(chat: ChatState, credentials: CredentialSettings, appearance: App
                 }
                 if (chat.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
                 else if (screen == Screen.HISTORY) HistoryScreen(chat, { visit(Screen.CHAT) }) { id,target -> autofocusPending=false;chat.openChat(id,target);visit(Screen.CHAT) }
-                else if (screen == Screen.CHAT) Welcome(chat, Modifier.fillMaxSize(), credentials.status == KeyStatus.SAVED && !credentials.busy, autofocusPending && drawer.isClosed, { autofocusPending=false }) { visit(Screen.INTEGRATION) }
+                else if (screen == Screen.CHAT) Welcome(chat, Modifier.fillMaxSize(), credentials.status == KeyStatus.SAVED && !credentials.busy, autofocusPending && drawer.isClosed, { autofocusPending=false }, showKeyWarning = credentials.status == KeyStatus.ABSENT || credentials.status == KeyStatus.UNKNOWN) { visit(Screen.INTEGRATION) }
                 else Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(GexorSpacing.lg)) {
                     if (screen == Screen.INTEGRATION) Integration(credentials, chat, ::switchProvider)
                     else if (screen == Screen.UPDATES) ChannelUpdateSettings(updates)

@@ -10,10 +10,12 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.sp
 
-internal enum class MarkdownKind { TEXT, BOLD, ITALIC, CODE }
-internal data class MarkdownPart(val text: String, val kind: MarkdownKind = MarkdownKind.TEXT)
-private val inline = Regex("`([^`\\n]+)`|\\*\\*([^*\\n]+)\\*\\*|\\*([^*\\n]+)\\*")
+internal enum class MarkdownKind { TEXT, BOLD, ITALIC, BOLD_ITALIC, CODE }
+internal data class MarkdownPart(val text: String, val kind: MarkdownKind = MarkdownKind.TEXT, val heading: Int = 0)
+private val inline = Regex("`([^`\\n]+)`|\\*\\*\\*([^*\\n]+)\\*\\*\\*|\\*\\*([^*\\n]+)\\*\\*|\\*([^*\\n]+)\\*")
+private val heading = Regex("^\\s*(#{1,3})[ \\t]+(.+)$")
 private val bullet = Regex("^([ \\t]*)[-*+] (.*)$")
 
 /** Bounded plain-text Markdown subset. Links, HTML and images are never executed or loaded. */
@@ -26,19 +28,22 @@ internal fun markdownParts(source: String): List<MarkdownPart> = buildList {
         } else if (fenced) {
             add(MarkdownPart(raw, MarkdownKind.CODE))
         } else {
-            val line = bullet.matchEntire(raw)?.let { it.groupValues[1] + "• " + it.groupValues[2] } ?: raw
+            val headingMatch = heading.matchEntire(raw)
+            val level = headingMatch?.groupValues?.get(1)?.length ?: 0
+            val line = headingMatch?.groupValues?.get(2) ?: (bullet.matchEntire(raw)?.let { it.groupValues[1] + "• " + it.groupValues[2] } ?: raw)
             var at = 0
             for (match in inline.findAll(line)) {
-                if (match.range.first > at) add(MarkdownPart(line.substring(at, match.range.first)))
-                val group = (1..3).first { match.groups[it] != null }
+                if (match.range.first > at) add(MarkdownPart(line.substring(at, match.range.first), heading = level))
+                val group = (1..4).first { match.groups[it] != null }
                 add(MarkdownPart(match.groupValues[group], when(group) {
                     1 -> MarkdownKind.CODE
-                    2 -> MarkdownKind.BOLD
+                    2 -> MarkdownKind.BOLD_ITALIC
+                    3 -> MarkdownKind.BOLD
                     else -> MarkdownKind.ITALIC
-                }))
+                }, heading = level))
                 at = match.range.last + 1
             }
-            if (at < line.length) add(MarkdownPart(line.substring(at)))
+            if (at < line.length) add(MarkdownPart(line.substring(at), heading = level))
         }
     }
 }
@@ -52,9 +57,11 @@ fun MarkdownText(source: String) {
                     MarkdownKind.TEXT -> SpanStyle()
                     MarkdownKind.BOLD -> SpanStyle(fontWeight = FontWeight.Bold)
                     MarkdownKind.ITALIC -> SpanStyle(fontStyle = FontStyle.Italic)
+                    MarkdownKind.BOLD_ITALIC -> SpanStyle(fontWeight = FontWeight.Bold, fontStyle = FontStyle.Italic)
                     MarkdownKind.CODE -> SpanStyle(fontFamily = FontFamily.Monospace)
                 }
-                withStyle(style) { append(part.text) }
+                val headingStyle = if (part.heading == 0) SpanStyle() else SpanStyle(fontWeight = FontWeight.Bold, fontSize = when (part.heading) { 1 -> 24.sp; 2 -> 21.sp; else -> 18.sp })
+                withStyle(headingStyle.merge(style)) { append(part.text) }
             }
         }
     }

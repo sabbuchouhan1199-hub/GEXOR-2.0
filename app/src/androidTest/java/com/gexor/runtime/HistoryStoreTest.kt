@@ -93,6 +93,36 @@ class HistoryStoreTest {
     }
 
 
+    @Test fun conjunctiveAliasesCompatibilityAndOlderTitleRecall() {
+        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+        val name = "search-v3-" + UUID.randomUUID() + ".db"
+        try {
+            HistoryStore(ctx,name).use { db ->
+                fun add(id: String, title: String, prompt: String, reply: String) {
+                    db.start(ChatHeader(id,title,true,1),ChatTurn(id+"-t",prompt,"fixture","epoch",StreamState(Phase.COMPLETED,reply)))
+                }
+                add("both","Notes","बिल्ड एपीके","oﬃce ＡＢＣ")
+                add("one","Other","build","unrelated")
+                add("title","Build APK","plain","plain")
+                assertEquals(setOf("both","title"),db.search("build apk").map { it.chatId }.toSet())
+                assertEquals(setOf("both","title"),db.search("बिल्ड apk").map { it.chatId }.toSet())
+                assertEquals("both",db.search("office abc").single().chatId)
+                assertEquals("oﬃce ＡＢＣ",db.turns("both").single().reply.text)
+                add("prompt","Other notes","ｏｆｆｉｃｅ","done")
+                assertEquals(setOf("both","prompt"),db.search("office").map { it.chatId }.toSet())
+                add("long","Old title","Original question", "Useful historical evidence about the original implementation and its decisions. ".repeat(10))
+                val h = db.headers().first { it.id == "long" }
+                repeat(12) { db.start(h, ChatTurn("short-$it","followup","fixture","epoch",StreamState(Phase.COMPLETED,"ok"))) }
+                db.rename("long","Keystore")
+                assertEquals("long-t", db.matches("keystore migration regression",db.headers()).single().turnId)
+                add("status","Notes","app status","Passing")
+                assertEquals("status",db.matches("Mere app ka last status kya tha?",db.headers()).single().chatId)
+                db.recover()
+                assertEquals(setOf("both","prompt"),db.search("office").map { it.chatId }.toSet())
+            }
+        } finally { ctx.deleteDatabase(name) }
+    }
+
     @Test fun titleSearchChoosesLatestEligibleTurnAndDeduplicatesContentMatches() {
         val ctx = InstrumentationRegistry.getInstrumentation().targetContext
         val name = "title-search-" + UUID.randomUUID() + ".db"

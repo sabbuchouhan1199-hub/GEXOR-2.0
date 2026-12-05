@@ -36,7 +36,7 @@ import com.gexor.runtime.ui.theme.GexorSpacing
 import kotlinx.coroutines.launch
 
 @Composable
-fun Welcome(chat: ChatState, modifier: Modifier = Modifier, liveReady: Boolean = true, autoFocus: Boolean = false, onAutoFocused: () -> Unit = {}, openIntegration: () -> Unit = {}) {
+fun Welcome(chat: ChatState, modifier: Modifier = Modifier, liveReady: Boolean = true, autoFocus: Boolean = false, onAutoFocused: () -> Unit = {}, showKeyWarning: Boolean = true, openIntegration: () -> Unit = {}) {
     val stream by chat.stream.collectAsState()
     val busy = stream.phase == Phase.SENDING || stream.phase == Phase.STREAMING
     val list = rememberLazyListState()
@@ -113,7 +113,7 @@ fun Welcome(chat: ChatState, modifier: Modifier = Modifier, liveReady: Boolean =
                         .semantics { contentDescription = "Jump to latest message" }) { GexorIcon(GexorGlyph.DOWN) }
             }
         }
-        if (chat.live && !liveReady) TextButton(onClick = openIntegration, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+        if (chat.live && showKeyWarning) TextButton(onClick = openIntegration, modifier = Modifier.align(Alignment.CenterHorizontally)) {
             Text("Check Gemini key in AI integration")
         }
         if (chat.historySlice == null) OutlinedTextField(value = chat.draft, onValueChange = chat::edit,

@@ -105,7 +105,15 @@ class GeminiProvider(private val vault: CredentialStore) : AIProvider {
         .retryOnConnectionFailure(false).readTimeout(60, TimeUnit.SECONDS).build()
 
     override fun stream(request: ProviderRequest) = callbackFlow<StreamEvent> {
-        val key = vault.withValue { it?.toString(Charsets.UTF_8)?.trim() }
+        val key = try {
+            vault.withValue { it?.toString(Charsets.UTF_8)?.trim() }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            send(StreamEvent.Problem("Saved Gemini API key could not be read. Re-save it in AI integration."))
+            close()
+            return@callbackFlow
+        }
         if (key.isNullOrEmpty()) {
             send(StreamEvent.Problem("Save a Gemini API key in AI integration to send a message."))
             close()

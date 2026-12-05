@@ -6,7 +6,7 @@ import sys
 import zipfile
 
 apk = sys.argv[1]
-aapt = str(Path(os.environ["ANDROID_HOME"]) / "build-tools/36.0.0/aapt")
+aapt = str(Path(os.environ["ANDROID_HOME"]) / "build-tools/37.0.0/aapt")
 manifest = subprocess.check_output([aapt, "dump", "xmltree", apk, "AndroidManifest.xml"], text=True)
 for forbidden in ("android.permission.REQUEST_INSTALL_PACKAGES", "android.permission.RECEIVE_BOOT_COMPLETED",
                   "com.gexor.runtime.ReportJob", "com.gexor.runtime.updates"):

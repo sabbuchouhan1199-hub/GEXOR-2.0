@@ -1,6 +1,7 @@
 package com.gexor.runtime
 
 import com.gexor.runtime.provider.*
+import kotlinx.coroutines.flow.toList
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
@@ -9,6 +10,21 @@ class GeminiProtocolTest {
     private fun events(vararg frames: String): List<StreamEvent> {
         val input = frames.joinToString("\n\n") { "data: $it" }
         return buildList { readGeminiStream(input.reader().buffered()) { add(it) } }
+    }
+
+    @Test fun damagedSavedKeyReturnsSpecificProblemWithoutNetwork() = kotlinx.coroutines.runBlocking {
+        val ctx = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
+        val name = "damaged-fixture-" + java.util.UUID.randomUUID()
+        val file = java.io.File(ctx.noBackupFilesDir, name)
+        try {
+            file.writeBytes(byteArrayOf(1, 2, 3))
+            val provider = GeminiProvider(com.gexor.runtime.data.credentials.CredentialStore(ctx, name, name))
+            val result = kotlinx.coroutines.withTimeout(5000) {
+                provider.stream(ProviderRequest("fixture", GEMINI_MODEL, listOf(Message(Role.USER, "test")))).toList()
+            }
+            assertEquals(listOf(StreamEvent.Problem("Saved Gemini API key could not be read. Re-save it in AI integration.")), result)
+        } finally { file.delete() }
+        Unit
     }
 
     @Test fun ordersVisibleTextAndRequiresStop() {

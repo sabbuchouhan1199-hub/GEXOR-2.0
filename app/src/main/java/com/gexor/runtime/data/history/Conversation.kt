@@ -20,6 +20,16 @@ internal fun tokens(text: String) = words.findAll(java.text.Normalizer.normalize
 private val aliases = mapOf("बिल्ड" to "build", "बिल्ड्स" to "build", "बिल्डस" to "build", "संस्करण" to "version", "वर्जन" to "version", "वर्ज़न" to "version", "अपडेट" to "update", "स्थिति" to "status", "स्टेटस" to "status", "एपीके" to "apk", "चैट" to "chat", "प्लान" to "plan", "योजना" to "plan")
 private fun canonical(word: String) = aliases[word] ?: word
 internal fun normalizedTerms(text: String) = tokens(text).map(::canonical)
+// Canonicalize aliases before FTS tokenization (unicode61 splits some Indic words).
+// Null means the original text can be indexed without an extra stored copy.
+internal fun indexText(text: String): String? {
+    if (text.all { it.code < 128 }) return null
+    val normalized = Normalizer.normalize(text, Normalizer.Form.NFKC)
+    val indexed = words.replace(normalized) { match -> aliases[match.value] ?: match.value }
+    return indexed.takeUnless { it == text }
+}
+internal fun indexedExpression(terms: Collection<String>, all: Boolean = false, prefix: Boolean = false) =
+    terms.distinct().joinToString(if (all) " AND " else " OR ") { "\"$it${if (prefix) "*" else ""}\"" }
 internal fun queryTerms(terms: Collection<String>): Set<String> = (terms + aliases.filterValues { it in terms }.keys).toSet()
 internal fun wordCount(text: String) = tokens(text).size
 private val greetings = setOf("hi","hello","hey","bro","bhai","yaar","namaste","हाय","हेलो","भाई","ok","okay","thanks","please","suno","haan","ha")
@@ -52,7 +62,11 @@ private val filler = tokens("what did we i you about recap summarize summary tel
 
 data class Passage(val chatId: String, val text: String, val score: Int, val turnId: String = "", val updated: Long = 0)
 data class SearchHit(val chatId: String, val turnId: String, val title: String, val excerpt: String, val updated: Long)
-internal fun recallTerms(prompt: String): Set<String> = normalizedTerms(prompt).filter { it !in filler && it !in greetings && it !in setOf("last","latest","my","our","app","status","ka","me","kya","mere","mera","meri","humare","hamare","recent","prior","conversations","discussion","discussions","session","sessions","saved","pichli","pichhli","pichla","pichhla","चैट","chat","बातचीत","बात","हाल","आखिरी","पिछले","पिछली") }.take(24).toSet()
+internal fun recallTerms(prompt: String): Set<String> {
+    val meaningful = normalizedTerms(prompt).filter { it !in filler && it !in greetings && it !in setOf("last","latest","my","our","ka","me","kya","mere","mera","meri","humare","hamare","recent","prior","conversations","discussion","discussions","session","sessions","saved","pichli","pichhli","pichla","pichhla","चैट","chat","बातचीत","बात","हाल","आखिरी","पिछले","पिछली") }.take(24).toSet()
+    val specific = meaningful - setOf("app", "status")
+    return specific.ifEmpty { meaningful }
+}
 // Preview offsets and boundaries refer to the same normalized UTF-16 string.
 // Only the displayed excerpt is normalized; canonical saved messages remain intact.
 internal fun safeSlice(text: String, start: Int, length: Int): String {
@@ -94,8 +108,15 @@ internal fun bestPassage(prompt: String, header: ChatHeader, turns: Sequence<Cha
             val coverage = terms.intersect(promptTerms + excerptTerms + titleTokens).size
             val phrase = terms.joinToString(" ")
             val phraseScore = if (terms.size > 1 && listOf(header.title, turn.prompt, excerpt).any { normalizedTerms(it).joinToString(" ").contains(phrase) }) 5 else 0
-            val score = titleScore + terms.intersect(promptTerms).size * 3 + terms.intersect(excerptTerms).size * 2 + coverage * 2 + phraseScore
-            if ((score > 0 || terms.isEmpty()) && (terms.size < 3 || coverage >= 2) && (best == null || score > best.score)) {
+            val contentHits = terms.intersect(promptTerms + excerptTerms)
+            val exactHits = terms.intersect(promptTerms + excerptTerms + titleTokens)
+            val genericOnly = terms.isNotEmpty() && terms.all { it in setOf("app", "status") }
+            val distinctive = exactHits.any { it.length >= 5 && it !in setOf("status", "about", "please", "thing", "things", "details", "issue", "problem") }
+            // For a renamed title with no matching body, prefer substantive evidence over short filler.
+            val titleDepth = if (titleScore > 0 && contentHits.isEmpty()) minOf(4, wordCount(excerpt) / 12) else 0
+            val score = titleScore + terms.intersect(promptTerms).size * 3 + terms.intersect(excerptTerms).size * 2 + coverage * 2 + phraseScore + titleDepth
+            if ((score > 0 || terms.isEmpty()) && (!genericOnly || coverage == terms.size) &&
+                (terms.size < 3 || coverage >= 2 || distinctive) && (best == null || score > best.score)) {
                 val text = ("Chat: " + header.title + "\nUser: " + safeSlice(turn.prompt,0,550) + "\nAssistant: " + excerpt).let { safeSlice(it,0,REFERENCE_LIMIT) }
                 best = Passage(header.id, text, score, turn.id, turn.created)
             }
