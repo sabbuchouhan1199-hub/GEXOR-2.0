@@ -1,5 +1,6 @@
 package com.gexor.runtime.ui.screens
 
+import androidx.core.net.toUri
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -78,7 +79,7 @@ fun AboutGexor(version: String) {
                 TextButton(onClick = {
                     try {
                         context.startActivity(android.content.Intent(android.content.Intent.ACTION_SENDTO,
-                            android.net.Uri.parse("mailto:sabbuchouhan1199@gmail.com")))
+                            "mailto:sabbuchouhan1199@gmail.com".toUri()))
                     } catch (_: android.content.ActivityNotFoundException) {
                         android.widget.Toast.makeText(context, "No email app available", android.widget.Toast.LENGTH_SHORT).show()
                     }

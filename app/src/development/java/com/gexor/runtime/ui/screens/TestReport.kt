@@ -1,5 +1,6 @@
 package com.gexor.runtime.ui.screens
 
+import androidx.core.net.toUri
 import androidx.compose.foundation.layout.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -83,7 +84,7 @@ fun TestReport() {
     Text("Connection management", style = MaterialTheme.typography.titleLarge)
     Text("Connect using a fine-grained token limited to GEXOR-CGDS, with Contents read/write. Chat text and credentials are excluded from reports.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     TextButton(onClick = {
-        val uri = android.net.Uri.parse("https://github.com/settings/personal-access-tokens/new")
+        val uri = "https://github.com/settings/personal-access-tokens/new".toUri()
             .buildUpon().appendQueryParameter("name", "GEXOR device reports")
             .appendQueryParameter("target_name", "sabbuchouhan1199-hub")
             .appendQueryParameter("contents", "write").build()

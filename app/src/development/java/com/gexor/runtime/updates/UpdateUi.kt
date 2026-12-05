@@ -1,5 +1,6 @@
 package com.gexor.runtime.updates
 
+import androidx.core.net.toUri
 import android.content.ClipData
 import android.content.Intent
 import android.net.Uri
@@ -40,7 +41,7 @@ fun UpdateInstaller(updates: AppUpdates) {
         if (context.packageManager.canRequestPackageInstalls()) install()
         else try {
             awaitingPermission = true
-            permission.launch(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + context.packageName)))
+            permission.launch(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, ("package:" + context.packageName).toUri()))
         } catch (_: Exception) {
             awaitingPermission = false
             updates.installerResult("Open Android settings and allow installs from GEXOR.")

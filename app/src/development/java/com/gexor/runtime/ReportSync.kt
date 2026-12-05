@@ -16,6 +16,7 @@ import java.io.File
 import java.io.RandomAccessFile
 import java.net.URL
 import java.util.UUID
+import androidx.core.content.edit
 import android.content.SharedPreferences
 import javax.net.ssl.HttpsURLConnection
 
@@ -31,8 +32,7 @@ object ReportSync {
         CredentialStore(context, "report-credential", "gexor.report.v1").save(value)
         generation++
         active?.disconnect()
-        check(prefs(context).edit().putBoolean("enabled", true).putBoolean("reconnect", false)
-            .putString("status", "Waiting for sync").commit())
+        prefs(context).commitChecked { putBoolean("enabled", true).putBoolean("reconnect", false).putString("status", "Waiting for sync") }
         enqueue(context)
     }
     suspend fun clearLocalReports(context: Context) = uploads.withLock {
@@ -41,16 +41,20 @@ object ReportSync {
             Diagnostics.queue(context).clearPending()
             val legacy = File(context.noBackupFilesDir, "p4-events.txt")
             if (legacy.exists()) check(legacy.delete())
-            check(prefs(context).edit().remove("offset").remove("pendingEnd").commit())
+            prefs(context).commitChecked { remove("offset").remove("pendingEnd") }
         }
+    }
+    private inline fun SharedPreferences.commitChecked(change: SharedPreferences.Editor.() -> Unit) {
+        val editor = edit()
+        editor.change()
+        check(editor.commit())
     }
     private fun cancelJobs(context: Context) {
         context.getSystemService(JobScheduler::class.java).apply { cancel(jobId); cancel(periodicId) }
     }
     @Synchronized fun disconnect(context: Context) {
         generation++
-        check(prefs(context).edit().putBoolean("enabled", false).putBoolean("reconnect", false)
-            .putString("status", "Disconnected").commit())
+        prefs(context).commitChecked { putBoolean("enabled", false).putBoolean("reconnect", false).putString("status", "Disconnected") }
         cancelJobs(context)
         active?.disconnect()
         CredentialStore(context, "report-credential", "gexor.report.v1").remove()
@@ -120,7 +124,7 @@ object ReportSync {
                         boundary++
                         if (input.read() == 10) break
                     }
-                    check(prefs.edit().putLong("pendingEnd", boundary).commit())
+                    prefs.commitChecked { putLong("pendingEnd", boundary) }
                     boundary
                 }
                 require(end <= limit)
@@ -128,7 +132,7 @@ object ReportSync {
                 val bytes = ByteArray((end - offset).toInt())
                 input.readFully(bytes)
                 send(offset.toString().padStart(12, '0') + ".txt", bytes)
-                check(prefs.edit().putLong("offset", end).remove("pendingEnd").commit())
+                prefs.commitChecked { putLong("offset", end).remove("pendingEnd") }
                 offset = end
             }
         }
@@ -159,10 +163,10 @@ object ReportSync {
                 if (!exchange(epoch, "", token, null).getBoolean("private")) throw UnsafeRepository()
                 synchronized(this) {
                     if (epoch != generation) throw CancellationException("Connection changed")
-                    prefs.edit().putBoolean("reconnect", false).putString("status", "Connection verified · Syncing").apply()
+                    prefs.edit { putBoolean("reconnect", false).putString("status", "Connection verified · Syncing") }
                 }
                 val install = prefs.getString("install", null) ?: UUID.randomUUID().toString().also {
-                    check(prefs.edit().putString("install", it).commit())
+                    prefs.commitChecked { putString("install", it) }
                 }
                 var sent = false
                 fun send(name: String, batch: ByteArray) {
@@ -213,7 +217,7 @@ object ReportSync {
                     e is HttpFailure && !e.rateLimited && e.status in listOf(403, 404) -> "Repository access unavailable. Saved token retained; will retry."
                     else -> "Upload pending. Saved token retained; will retry automatically."
                 }
-                prefs.edit().putBoolean("reconnect", reconnect).putString("status", status).apply()
+                prefs.edit { putBoolean("reconnect", reconnect).putString("status", status) }
                 // Keep the periodic job. Old persisted reconnect flags can recover using the same token.
                 !reconnect
             }

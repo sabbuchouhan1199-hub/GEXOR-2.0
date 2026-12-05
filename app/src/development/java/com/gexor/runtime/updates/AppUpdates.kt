@@ -1,5 +1,6 @@
 package com.gexor.runtime.updates
 
+import androidx.core.content.edit
 import android.app.Application
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
@@ -96,7 +97,10 @@ class AppUpdates(private val app: Application) : AndroidViewModel(app) {
                         if (code !in 200..299) throw java.io.IOException("Release HTTP $code")
                         val json = http.inputStream.bufferedReader().use { it.readText() }
                         parseRelease(JSONObject(json)).also {
-                            cache.edit().putString("release", json).putLong("checkedAt", System.currentTimeMillis()).apply()
+                            cache.edit {
+                                putString("release", json)
+                                putLong("checkedAt", System.currentTimeMillis())
+                            }
                         }
                     } finally { http.disconnect() }
                 }

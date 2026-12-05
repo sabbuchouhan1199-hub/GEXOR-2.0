@@ -34,13 +34,13 @@ jobs:
           java-version: '17'
       - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5
         with:
-          gradle-version: '8.13'
+          gradle-version: '9.9.3'
       - name: Set up Android SDK
         uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
         with:
           packages: platform-tools
       - name: Install SDK
-        run: sdkmanager "platforms;android-36" "build-tools;35.0.0"
+        run: sdkmanager "platforms;android-37" "build-tools;36.0.0"
       - name: Bootstrap verified Gradle wrapper
         run: bash .github/scripts/bootstrap-wrapper.sh
       - name: Verify isolated platform APK (not for distribution)
@@ -86,6 +86,7 @@ jobs:
           cp app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/older.apk"
           ./gradlew --no-daemon :app:assembleRelease -PgexorVersionCode=$code
       - name: Sign update candidates
+        id: sign
         env:
           DEVICE_KEY: ${{ secrets.GEXOR_DEVICE_KEYSTORE }}
         run: |
@@ -116,7 +117,7 @@ jobs:
           disable-animations: true
           script: bash .github/scripts/test-keystore.sh && bash .github/scripts/test-update.sh
       - name: Install and launch on minimum supported Android (API 26)
-        if: success() || failure()
+        if: always() && steps.sign.outcome == 'success'
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         with:
           api-level: 26

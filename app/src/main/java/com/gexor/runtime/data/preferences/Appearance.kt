@@ -1,5 +1,6 @@
 package com.gexor.runtime.data.preferences
 
+import androidx.core.content.edit
 import android.content.Context
 
 enum class Appearance(val label: String) {
@@ -13,5 +14,5 @@ class AppearancePreferences(context: Context) {
         it.name == preferences.getString("mode", null)
     } ?: Appearance.SYSTEM
 
-    fun write(mode: Appearance) = preferences.edit().putString("mode", mode.name).apply()
+    fun write(mode: Appearance) = preferences.edit { putString("mode", mode.name) }
 }

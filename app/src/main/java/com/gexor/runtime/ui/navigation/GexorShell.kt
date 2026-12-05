@@ -2,6 +2,7 @@ package com.gexor.runtime.ui.navigation
 
 import com.gexor.runtime.Diagnostics
 import com.gexor.runtime.channel.*
+import androidx.core.content.edit
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -58,8 +59,10 @@ fun GexorShell(chat: ChatState, credentials: CredentialSettings, appearance: App
     }
     fun switchProvider(selected: Boolean) {
         val epoch = chat.selectLive(selected)
-        context.getSharedPreferences("provider", android.content.Context.MODE_PRIVATE).edit()
-            .putBoolean("gemini", selected).putString("epoch", epoch).apply()
+        context.getSharedPreferences("provider", android.content.Context.MODE_PRIVATE).edit {
+            putBoolean("gemini", selected)
+            putString("epoch", epoch)
+        }
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {
     val drawerWidth = maxWidth * 0.75f

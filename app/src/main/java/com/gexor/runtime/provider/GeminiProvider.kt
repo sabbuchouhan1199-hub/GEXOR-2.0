@@ -121,7 +121,7 @@ class GeminiProvider(private val vault: CredentialStore) : AIProvider {
                 try {
                     response.use {
                         if (!it.isSuccessful) trySendBlocking(StreamEvent.Problem(httpFailure(it.code)))
-                        else readGeminiStream(requireNotNull(it.body).charStream().buffered()) { event ->
+                        else readGeminiStream(it.body.charStream().buffered()) { event ->
                             if (trySendBlocking(event).isFailure) throw IOException()
                         }
                     }

@@ -2,7 +2,7 @@ package com.gexor.runtime
 
 import android.os.Bundle
 import android.content.res.Configuration
-import android.graphics.drawable.ColorDrawable
+import androidx.core.graphics.drawable.toDrawable
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
@@ -44,7 +44,7 @@ class MainActivity : ComponentActivity() {
             Appearance.LIGHT -> false
             Appearance.DARK -> true
         }
-        window.setBackgroundDrawable(ColorDrawable(if (initialDark) 0xFF101010.toInt() else 0xFFFAFAFA.toInt()))
+        window.setBackgroundDrawable((if (initialDark) 0xFF101010.toInt() else 0xFFFAFAFA.toInt()).toDrawable())
         setContent {
             var appearance by remember { mutableStateOf(initialAppearance) }
             val dark = when (appearance) {

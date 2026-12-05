@@ -210,8 +210,8 @@ class ChatState(private var provider: AIProvider = OfflineProvider(), dispatcher
         val reference = source?.text
         val prompt = Message(Role.USER,turn.prompt)
         val length = prompt.text.length + (reference?.length ?: 0)
-        val context = past.asSequence().filter { it.epoch == epoch && !it.local && it.reply.text.isNotBlank() &&
-            it.reply.phase in setOf(Phase.COMPLETED, Phase.CANCELED, Phase.INTERRUPTED) }.toList().takeLast(9).flatMap {
+        val context = past.asReversed().asSequence().filter { it.epoch == epoch && !it.local && it.reply.text.isNotBlank() &&
+            it.reply.phase in setOf(Phase.COMPLETED, Phase.CANCELED, Phase.INTERRUPTED) }.take(9).toList().asReversed().flatMap {
             val capacity = (CONTEXT_CHARS - length - it.prompt.length).coerceAtLeast(0)
             val reply = if (it.reply.phase == Phase.COMPLETED) it.reply.text else it.reply.text.takeLast(capacity).let { tail ->
                 if (tail.firstOrNull()?.isLowSurrogate() == true) tail.drop(1) else tail
