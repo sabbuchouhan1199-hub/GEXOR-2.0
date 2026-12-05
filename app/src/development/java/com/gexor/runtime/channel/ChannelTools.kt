@@ -18,13 +18,25 @@ fun ChannelInstaller(tools: ChannelTools) = UpdateInstaller(tools)
 fun ChannelUpdateBanner(tools: ChannelTools) {
     if (tools.available != null) {
         TextButton(onClick = tools::download, enabled = !tools.checking && !tools.downloading && tools.installFile == null) {
-            Text(if (tools.downloading) "Downloading update…" else "Update available · Update now")
+            Text(if (tools.downloading) "Downloading update…" else if (tools.available?.development == true) "Development update · Update now" else "Update available · Update now")
         }
     }
 }
 
 @Composable
-fun ChannelUpdateSettings(tools: ChannelTools) = UpdateSettings(tools)
+fun ChannelUpdateSettings(tools: ChannelTools) {
+    Text("Update channel: " + if (tools.developmentUpdates) "Development" else "Stable")
+    Text(if (tools.developmentUpdates)
+        "Rapid test builds may contain bugs. Full verification is pending."
+        else "Only releases that passed full automated verification.")
+    TextButton(
+        enabled = !tools.checking && !tools.downloading && tools.installFile == null,
+        onClick = { tools.setDevelopmentUpdates(!tools.developmentUpdates) }
+    ) {
+        Text(if (tools.developmentUpdates) "Switch to stable updates" else "Enable development updates")
+    }
+    UpdateSettings(tools)
+}
 
 @Composable
 fun ChannelReportSettings() = TestReport()
