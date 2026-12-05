@@ -419,6 +419,47 @@ jobs:
           disable-animations: true
           script: bash .github/scripts/test-min-sdk.sh
 
+  publish-development:
+    needs: [build, candidate]
+    if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.mode != 'development') && needs.candidate.outputs.distribute == 'true' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    concurrency:
+      group: gexor-update-publication
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: GEXOR-DEVICE-TEST-NOT-RELEASE
+          path: dist
+      - name: Publish signed development pre-release (not verified)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          GEXOR_VERSION: ${{ needs.candidate.outputs.version }}
+        run: |
+          set -euo pipefail
+          cd dist
+          sha256sum -c SHA256SUMS
+          code=$((100 + GITHUB_RUN_NUMBER))
+          tag="build-$code"
+          newest=$(gh release list --limit 100 --json tagName,isDraft --jq '[.[] | select(.isDraft == false) | .tagName | select(test("^build-[1-9][0-9]*$")) | ltrimstr("build-") | tonumber] | max // 0')
+          if (( newest > code )); then
+            echo 'A newer build is already published; start a new run rather than publishing an obsolete build.' >&2
+            exit 1
+          fi
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            gh release create "$tag" --target "$GITHUB_SHA" --title "GEXOR $GEXOR_VERSION · build $code (DEVELOPMENT TEST)" --notes "Rapid development build. Core checks passed; full verification pending. Intended for opt-in device testing, not stable acceptance. Existing application data may be affected by unverified code." --draft --prerelease --latest=false
+          fi
+          if [[ $(gh release view "$tag" --json isDraft --jq .isDraft) == true ]]; then
+            test "$(gh release view "$tag" --json isPrerelease --jq .isPrerelease)" = true
+            gh release upload "$tag" GEXOR-Update.apk SHA256SUMS --clobber
+            gh release edit "$tag" --draft=false --prerelease --latest=false
+          else
+            test "$(gh release view "$tag" --json isPrerelease --jq .isPrerelease)" = true
+          fi
+
   publish:
     needs: [build, instrumentation, platform, dependencies, candidate, upgrade, minimum-sdk]
     if: github.event_name == 'workflow_dispatch' && inputs.mode == 'release' && needs.candidate.outputs.distribute == 'true' && github.ref == 'refs/heads/main'
@@ -445,8 +486,11 @@ jobs:
           sha256sum GEXOR-Update.apk > SHA256SUMS
           code=$((100 + GITHUB_RUN_NUMBER))
           tag="build-$code"
-          latest=$(gh release list --limit 100 --json tagName,isLatest --jq '.[] | select(.isLatest) | .tagName')
-          if [[ "$latest" =~ ^build-([0-9]+)$ ]] && (( BASH_REMATCH[1] > code )); then exit 0; fi
+          newest=$(gh release list --limit 100 --json tagName,isDraft --jq '[.[] | select(.isDraft == false) | .tagName | select(test("^build-[1-9][0-9]*$")) | ltrimstr("build-") | tonumber] | max // 0')
+          if (( newest > code )); then
+            echo 'A newer build is already published; start a new run rather than publishing an obsolete build.' >&2
+            exit 1
+          fi
           if ! gh release view "$tag" >/dev/null 2>&1; then
             gh release create "$tag" --target "$GITHUB_SHA" --title "GEXOR $GEXOR_VERSION · build $code (device test candidate)" --notes "Signed Android update for owner device testing. Version $GEXOR_VERSION; build $code. Automated gates passed before publication; stable acceptance requires matching physical-device evidence and owner approval." --draft
           fi
