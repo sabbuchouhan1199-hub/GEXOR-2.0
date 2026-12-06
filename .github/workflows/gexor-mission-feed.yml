@@ -1,0 +1,91 @@
+name: GEXOR Mission Control feed
+on:
+  workflow_run:
+    workflows: ["Android build"]
+    types: [requested, in_progress, completed]
+    branches: [main]
+  push:
+    branches: [main]
+    paths: [".github/workflows/gexor-mission-feed.yml"]
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: write
+concurrency:
+  group: mission-control-public-feed
+  cancel-in-progress: false
+jobs:
+  refresh:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Publish public run and release metadata
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: python
+        run: |
+          import base64
+          import json
+          import os
+          import re
+          import subprocess
+          from datetime import datetime, timezone
+
+          repo = os.environ["GITHUB_REPOSITORY"]
+          home = "https://github.com/" + repo
+          branch = "mission-control-feed"
+          path = "gexor-status.json"
+          def api(route, method="GET", payload=None):
+              cmd = ["gh", "api", "--method", method, "repos/" + repo + "/" + route]
+              if payload is not None:
+                  cmd.extend(["--input", "-"])
+              return json.loads(subprocess.check_output(cmd, input=json.dumps(payload).encode() if payload is not None else None))
+          def exists(route):
+              r = subprocess.run(["gh", "api", "repos/" + repo + "/" + route], capture_output=True)
+              if r.returncode == 0:
+                  return json.loads(r.stdout)
+              if b"HTTP 404" in r.stderr:
+                  return None
+              raise RuntimeError("GitHub read failed: " + str(r.returncode))
+          # Only repository-generated public summaries are written. The job never checks out a run's code or reads its logs.
+          if not exists("git/ref/heads/" + branch):
+              head = api("git/ref/heads/main")["object"]["sha"]
+              api("git/refs", "POST", {"ref": "refs/heads/" + branch, "sha": head})
+          old = exists("contents/" + path + "?ref=" + branch)
+          previous = json.loads(base64.b64decode(old["content"])) if old else {}
+          jobs = dict(previous.get("jobsByAttempt", {}))
+          def key(r):
+              return str(r["id"]) + "/" + str(r["attempt"])
+          runs = {key(r): r for r in previous.get("runs", [])}
+          data = api("actions/workflows/android-build.yml/runs?branch=main&per_page=60")
+          for x in data["workflow_runs"]:
+              rid, n = x["id"], x.get("run_attempt", 1)
+              run = dict(id=rid, number=x["run_number"], attempt=n, sha=x["head_sha"], title=x["display_title"][:240],
+                         status=x["status"], conclusion=x["conclusion"] or "", event=x["event"],
+                         started=x["run_started_at"] or x["created_at"], updated=x["updated_at"],
+                         url=home+"/actions/runs/"+str(rid)+"/attempts/"+str(n))
+              k = key(run)
+              if k not in jobs or run["status"] != "completed" or runs.get(k, {}).get("updated") != run["updated"]:
+                  entries = api("actions/runs/"+str(rid)+"/attempts/"+str(n)+"/jobs?per_page=100")["jobs"]
+                  jobs[k] = [dict(name=j["name"], result=j["conclusion"] or j["status"], start=j["started_at"] or "",
+                                  end=j["completed_at"] or "", url=j["html_url"],
+                                  failed=[s["name"] for s in j.get("steps", []) if s["conclusion"] in ("failure","timed_out")]) for j in entries]
+              runs[k] = run
+          ordered = sorted(runs.values(), key=lambda x: (x["number"],x["attempt"]), reverse=True)[:120]
+          keep = {key(r) for r in ordered}
+          releases = []
+          for x in api("releases?per_page=60"):
+              if x["draft"] or not re.fullmatch(r"build-\d+", x["tag_name"]):
+                  continue
+              assets = [dict(name=a["name"],url=a["browser_download_url"]) for a in x["assets"] if a["name"].endswith(".apk") or a["name"]=="SHA256SUMS"]
+              releases.append(dict(tag=x["tag_name"],build=int(x["tag_name"][6:]),dev=x["prerelease"],date=x["published_at"],url=x["html_url"],assets=assets))
+          latest = key(ordered[0]) if ordered else ""
+          feed = dict(schema=1, repository=repo, checked=datetime.now(timezone.utc).isoformat(),runs=ordered,
+                      jobsByAttempt={k:v for k,v in jobs.items() if k in keep}, jobsKey=latest,latestJobs=jobs.get(latest,[]),
+                      releases=sorted(releases,key=lambda x:x["build"],reverse=True),warnings=[])
+          body = dict(branch=branch, message="Refresh public Mission Control status",
+                      content=base64.b64encode(json.dumps(feed,separators=(",", ":")).encode()).decode())
+          if old:
+              body["sha"] = old["sha"]
+          api("contents/"+path, "PUT", body)
+          print("Published",len(ordered),"run attempts and",len(releases),"release records.")
